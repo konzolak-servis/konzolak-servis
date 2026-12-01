@@ -26,7 +26,7 @@ class Tisk
     public static function jsStahnout(array $urls): string
     {
         return '(async () => { for (const u of '.json_encode(array_values($urls)).') {'
-            .' const a = document.createElement("a"); a.href = u; a.download = ""; document.body.appendChild(a); a.click(); a.remove();'
+            .' const a = document.createElement("a"); a.href = u; a.download = decodeURIComponent(u.split("?")[0].split("/").pop()); document.body.appendChild(a); a.click(); a.remove();'
             .' await new Promise(r => setTimeout(r, 900)); } })()';
     }
 

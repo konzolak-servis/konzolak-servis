@@ -72,9 +72,12 @@ class TiskController extends Controller
     }
 
     /** Štítek jako PNG ke stažení (600 DPI, 50 × 30 mm = 1181 × 709 px) – převod PDF přes Ghostscript. */
-    public function stitekPng(Zakazka $zakazka): Response
+    public function stitekPng(Zakazka $zakazka, ?string $soubor = null): Response
     {
-        return $this->pngZPdf($this->stitek($zakazka)->getContent(), 'Stitek-'.$zakazka->cislo.'.png');
+        // u více zařízení nese název souboru pořadí a zařízení (…-2-dualsense.png), aby se stažené štítky nepřepisovaly
+        $nazev = $soubor && preg_match('/^[\w.-]+\.png$/', $soubor) ? $soubor : 'Stitek-'.$zakazka->cislo.'.png';
+
+        return $this->pngZPdf($this->stitek($zakazka)->getContent(), $nazev);
     }
 
     /** Štítek(y) 50 × 30 mm na zápůjční zařízení – jedno, nebo víc (?ids=1,2,3 → stránka na štítek). */
