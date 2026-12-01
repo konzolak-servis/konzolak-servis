@@ -5,8 +5,12 @@ namespace App\Models;
 use App\Support\Cisla;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class Zakazka extends Model
 {
@@ -78,7 +82,7 @@ class Zakazka extends Model
             return 'Sleva';
         }
 
-        return 'Sleva ' . (int) $this->sleva_procent . ' %' . ($this->sleva_jen_prace ? ' z práce' : '');
+        return 'Sleva '.(int) $this->sleva_procent.' %'.($this->sleva_jen_prace ? ' z práce' : '');
     }
 
     /**
@@ -113,13 +117,33 @@ class Zakazka extends Model
      * URL tisku (doklad | protokol | stitek). Poslední část cesty je název souboru s číslem zakázky,
      * takže „Uložit jako" v prohlížeči nabídne např. Servisni-protokol-SL-2026-0034.pdf.
      */
+    /**
+     * URL PNG štítků ke stažení – jeden štítek na každé zařízení zakázky.
+     *
+     * @return list<string>
+     */
+    public function stitkyUrl(): array
+    {
+        $zarizeni = $this->vsechnaZarizeni();
+
+        if ($zarizeni->count() <= 1) {
+            return [$this->tiskUrl('stitek-png')];
+        }
+
+        return $zarizeni->values()->map(fn ($zar, $i) => route('tisk.zakazka.stitek-png', [
+            'zakazka' => $this,
+            'soubor' => 'Stitek-'.$this->cislo.'-'.($i + 1).'-'.Str::slug($zar->oznaceni ?? 'zarizeni').'.png',
+            'zar' => $zar->id,
+        ]))->all();
+    }
+
     public function tiskUrl(string $co, array $query = []): string
     {
         $nazvy = ['doklad' => 'Doklad-o-prevzeti', 'protokol' => 'Servisni-protokol', 'stitek' => 'Stitek', 'stitek-png' => 'Stitek'];
         $pripona = str_ends_with($co, '-png') ? '.png' : '.pdf';
 
-        return route('tisk.zakazka.' . $co, array_merge(
-            ['zakazka' => $this, 'soubor' => ($nazvy[$co] ?? $co) . '-' . $this->cislo . $pripona],
+        return route('tisk.zakazka.'.$co, array_merge(
+            ['zakazka' => $this, 'soubor' => ($nazvy[$co] ?? $co).'-'.$this->cislo.$pripona],
             $query,
         ));
     }
@@ -212,8 +236,8 @@ class Zakazka extends Model
             PenezniDenik::updateOrCreate($klic, [
                 'datum' => ($this->zaloha_datum ?? $this->datum_prijeti ?? now())->toDateString(),
                 'typ' => 'prijem',
-                'popis' => 'Záloha ' . $this->cislo
-                    . ($this->zakaznik ? ' – ' . $this->zakaznik->nazev : ''),
+                'popis' => 'Záloha '.$this->cislo
+                    .($this->zakaznik ? ' – '.$this->zakaznik->nazev : ''),
                 'castka' => (float) $this->zaloha,
                 'kategorie' => 'Servis – záloha',
                 'zpusob' => $this->zpusob_uhrady,
@@ -233,7 +257,7 @@ class Zakazka extends Model
             PenezniDenik::updateOrCreate($klic, [
                 'datum' => ($this->odeslano_datum ?? $this->datum_vyrizeni ?? now())->toDateString(),
                 'typ' => 'vydej',
-                'popis' => 'Poštovné ' . $this->cislo . ($this->dopravce ? ' – ' . $this->dopravce : ''),
+                'popis' => 'Poštovné '.$this->cislo.($this->dopravce ? ' – '.$this->dopravce : ''),
                 'castka' => (float) $this->postovne_naklad,
                 'kategorie' => 'Poštovné',
                 'zpusob' => 'hotove',
@@ -256,8 +280,8 @@ class Zakazka extends Model
             PenezniDenik::updateOrCreate($klic, [
                 'datum' => ($this->datum_vydani ?? $this->datum_vyrizeni ?? now())->toDateString(),
                 'typ' => 'prijem',
-                'popis' => ($zalohaZapoctena ? 'Doplatek ' : 'Oprava ') . $this->cislo
-                    . ($this->zakaznik ? ' – ' . $this->zakaznik->nazev : ''),
+                'popis' => ($zalohaZapoctena ? 'Doplatek ' : 'Oprava ').$this->cislo
+                    .($this->zakaznik ? ' – '.$this->zakaznik->nazev : ''),
                 'castka' => $castka,
                 'kategorie' => 'Servis',
                 'zpusob' => $this->zpusob_uhrady,
@@ -270,7 +294,7 @@ class Zakazka extends Model
     }
 
     /** Datum konce záruky (datum vyřízení + záruční měsíce). */
-    public function zarukaDo(): ?\Illuminate\Support\Carbon
+    public function zarukaDo(): ?Carbon
     {
         return $this->datum_vyrizeni?->copy()->addMonthsNoOverflow($this->zaruka_mesice ?: 0);
     }
@@ -303,7 +327,7 @@ class Zakazka extends Model
     }
 
     /** Další zařízení v téže zakázce (hlavní je `zarizeni`). */
-    public function dalsiZarizeni(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    public function dalsiZarizeni(): BelongsToMany
     {
         return $this->belongsToMany(Zarizeni::class, 'zakazka_zarizeni', 'zakazka_id', 'zarizeni_id')
             ->withPivot('zavada', 'pozadovane', 'prace')->orderBy('zakazka_zarizeni.id');
@@ -322,7 +346,7 @@ class Zakazka extends Model
     }
 
     /** Hlavní + další zařízení zakázky. */
-    public function vsechnaZarizeni(): \Illuminate\Support\Collection
+    public function vsechnaZarizeni(): Collection
     {
         $hlavni = $this->zarizeni;
         // Závada a práce hlavního zařízení jsou ve společných polích zakázky (popis_zavady, navrh_reseni_prace);

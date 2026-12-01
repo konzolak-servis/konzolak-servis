@@ -2,12 +2,26 @@
 
 namespace App\Models;
 
+use App\Support\Platformy;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /** Vlastní zařízení servisu určené k zapůjčení zákazníkům (náhradní konzole, ovladače…). */
 class ZapujcniZarizeni extends Model
 {
+    /** URL identifikačního štítku jako PNG ke stažení. */
+    public function stitekPngUrl(): string
+    {
+        return route('tisk.zapujcni.stitek-png', [
+            'zarizeni' => $this,
+            'soubor' => 'Stitek-zapujcka-'.Str::slug($this->nazev).'-'.$this->id.'.png',
+        ]);
+    }
+
     protected $table = 'zapujcni_zarizeni';
 
     protected $guarded = [];
@@ -29,12 +43,12 @@ class ZapujcniZarizeni extends Model
             // Typ (šablona ceníku): když chybí, zkusit podle názvu; prázdná pole doplnit z typu.
             // (Ve starších migracích tabulka typů ještě neexistuje.)
             static $maTypy = false;
-            $maTypy = $maTypy || \Illuminate\Support\Facades\Schema::hasTable('zapujcni_typy');
+            $maTypy = $maTypy || Schema::hasTable('zapujcni_typy');
             if (! $maTypy) {
                 return;
             }
             if (! $d->typ_id) {
-                $platforma = $d->obchod_id ? \App\Support\Platformy::label(Obchod::whereKey($d->obchod_id)->value('kategorie')) : null;
+                $platforma = $d->obchod_id ? Platformy::label(Obchod::whereKey($d->obchod_id)->value('kategorie')) : null;
                 $d->typ_id = ZapujcniTyp::najdiPodleNazvu($d->nazev, $platforma)?->id;
             }
             if ($d->typ_id && ($typ = ZapujcniTyp::find($d->typ_id))) {
@@ -52,17 +66,17 @@ class ZapujcniZarizeni extends Model
         return $this->hasMany(ZapujckaPolozka::class, 'zapujcni_zarizeni_id');
     }
 
-    public function typ(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function typ(): BelongsTo
     {
         return $this->belongsTo(ZapujcniTyp::class, 'typ_id');
     }
 
-    public function obchod(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function obchod(): BelongsTo
     {
         return $this->belongsTo(Obchod::class, 'obchod_id');
     }
 
-    public function skladPolozka(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function skladPolozka(): BelongsTo
     {
         return $this->belongsTo(SkladPolozka::class, 'sklad_polozka_id');
     }
@@ -71,7 +85,7 @@ class ZapujcniZarizeni extends Model
     public function puvodText(): ?string
     {
         return match (true) {
-            (bool) $this->obchod_id => 'bazar ' . ($this->obchod?->cislo ?? ''),
+            (bool) $this->obchod_id => 'bazar '.($this->obchod?->cislo ?? ''),
             (bool) $this->sklad_polozka_id => 'sklad',
             default => null,
         };
@@ -80,7 +94,7 @@ class ZapujcniZarizeni extends Model
     /** Převod 1 ks ze skladu (nákupu) na zápůjční sklad – ze skladu se odepíše. */
     public static function zeSkladu(SkladPolozka $s): self
     {
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($s) {
+        return DB::transaction(function () use ($s) {
             $s->vydej(1, ['zdroj' => 'zapujcni_sklad', 'poznamka' => 'Převod na zápůjční sklad']);
 
             return static::create([
@@ -103,7 +117,7 @@ class ZapujcniZarizeni extends Model
             throw new \RuntimeException('Zařízení je právě zapůjčené – nejdřív ukonči zápůjčku.');
         }
 
-        \Illuminate\Support\Facades\DB::transaction(function () {
+        DB::transaction(function () {
             if ($this->sklad_polozka_id && $this->skladPolozka) {
                 $this->skladPolozka->vraceni(1, ['zdroj' => 'zapujcni_sklad', 'poznamka' => 'Vráceno ze zápůjčního skladu']);
                 $this->polozky()->exists() ? $this->update(['aktivni' => false, 'sklad_polozka_id' => null]) : $this->delete();
@@ -151,6 +165,6 @@ class ZapujcniZarizeni extends Model
 
     public function getPopisekAttribute(): string
     {
-        return $this->nazev . ($this->seriove_cislo ? ' · SN ' . $this->seriove_cislo : '');
+        return $this->nazev.($this->seriove_cislo ? ' · SN '.$this->seriove_cislo : '');
     }
 }

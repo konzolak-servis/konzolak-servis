@@ -6,22 +6,30 @@ use App\Filament\Resources\Zapujckas\ZapujckaResource;
 use App\Filament\Resources\ZapujcniZarizenis\Pages\CreateZapujcniZarizeni;
 use App\Filament\Resources\ZapujcniZarizenis\Pages\EditZapujcniZarizeni;
 use App\Filament\Resources\ZapujcniZarizenis\Pages\ListZapujcniZarizenis;
+use App\Models\Obchod;
+use App\Models\Zapujcka;
+use App\Models\ZapujcniTyp;
 use App\Models\ZapujcniZarizeni;
+use App\Support\Platformy;
+use App\Support\Tisk;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Str;
 use UnitEnum;
 
 class ZapujcniZarizeniResource extends Resource
@@ -46,42 +54,42 @@ class ZapujcniZarizeniResource extends Resource
     {
         return $schema->components([
             Section::make()->columns(3)->schema([
-                \Filament\Forms\Components\Select::make('obchod_id')->label('Kus z bazaru')
+                Select::make('obchod_id')->label('Kus z bazaru')
                     ->columnSpanFull()
-                    ->options(fn ($state) => \App\Models\Obchod::query()
+                    ->options(fn ($state) => Obchod::query()
                         ->where(fn ($q) => $q->where('prodano', false)->when($state, fn ($w) => $w->orWhere('id', $state)))
                         ->orderByDesc('datum')->get()
-                        ->mapWithKeys(fn ($o) => [$o->id => $o->cislo . ' · ' . $o->nazev . ($o->seriove_cislo ? ' · SN ' . $o->seriove_cislo : '')])->all())
+                        ->mapWithKeys(fn ($o) => [$o->id => $o->cislo.' · '.$o->nazev.($o->seriove_cislo ? ' · SN '.$o->seriove_cislo : '')])->all())
                     ->searchable()
                     ->live()
                     ->placeholder('není z bazaru')
                     ->helperText('Podle sériového čísla se spáruje samo. Kus z bazaru se tam pak vede jako „Na zápůjčním skladu".')
                     ->afterStateUpdated(function ($state, $set, $get) {
-                        if (! $state || ! ($o = \App\Models\Obchod::find($state))) {
+                        if (! $state || ! ($o = Obchod::find($state))) {
                             return;
                         }
                         foreach (['nazev' => $o->nazev, 'seriove_cislo' => $o->seriove_cislo,
-                            'stav_popis' => $o->stav_popis ? \Illuminate\Support\Str::limit($o->stav_popis, 250, '') : null,
+                            'stav_popis' => $o->stav_popis ? Str::limit($o->stav_popis, 250, '') : null,
                             'hodnota' => $o->naklady_celkem ?: $o->cena] as $pole => $hodnota) {
                             if (blank($get($pole))) {
                                 $set($pole, $hodnota);
                             }
                         }
                         // typ (ceník) podle názvu / modelu, případně platformy z bazaru
-                        if (blank($get('typ_id')) && ($t = \App\Models\ZapujcniTyp::najdiPodleNazvu($o->nazev, \App\Support\Platformy::label($o->kategorie)))) {
+                        if (blank($get('typ_id')) && ($t = ZapujcniTyp::najdiPodleNazvu($o->nazev, Platformy::label($o->kategorie)))) {
                             $set('typ_id', $t->id);
                             self::vyplnZTypu($t, $set, $get);
                         }
                     }),
-                \Filament\Forms\Components\Select::make('typ_id')->label('Typ zařízení (ceník)')
+                Select::make('typ_id')->label('Typ zařízení (ceník)')
                     ->columnSpanFull()
-                    ->options(fn () => \App\Models\ZapujcniTyp::orderBy('poradi')->orderBy('nazev')->get()
-                        ->mapWithKeys(fn ($t) => [$t->id => $t->nazev . ' – ' . $t->tarifText()])->all())
+                    ->options(fn () => ZapujcniTyp::orderBy('poradi')->orderBy('nazev')->get()
+                        ->mapWithKeys(fn ($t) => [$t->id => $t->nazev.' – '.$t->tarifText()])->all())
                     ->searchable()
                     ->live()
                     ->placeholder('vyber typ – doplní ceny, kauci a příslušenství')
                     ->helperText('Ceník a výbava podle Zápůjčky → Typy a ceník. Hodnoty pak můžeš u zařízení upravit.')
-                    ->afterStateUpdated(fn ($state, $set, $get) => ($t = \App\Models\ZapujcniTyp::find($state)) ? self::vyplnZTypu($t, $set, $get) : null),
+                    ->afterStateUpdated(fn ($state, $set, $get) => ($t = ZapujcniTyp::find($state)) ? self::vyplnZTypu($t, $set, $get) : null),
                 TextInput::make('nazev')->label('Zařízení')->required()->columnSpan(2)
                     ->placeholder('např. PS5 Slim digital, DualSense bílý'),
                 TextInput::make('seriove_cislo')->label('Sériové číslo'),
@@ -107,7 +115,7 @@ class ZapujcniZarizeniResource extends Resource
     }
 
     /** Předvyplní ceník a kauci podle typu (vždy), hodnotu, příslušenství a název jen když jsou prázdné. */
-    private static function vyplnZTypu(\App\Models\ZapujcniTyp $t, $set, $get): void
+    private static function vyplnZTypu(ZapujcniTyp $t, $set, $get): void
     {
         foreach (['denni_sazba', 'vikend_cely', 'kauce'] as $pole) {
             $set($pole, $t->{$pole});
@@ -125,9 +133,9 @@ class ZapujcniZarizeniResource extends Resource
             ->columns([
                 TextColumn::make('typ.nazev')->label('Typ')->badge()->color('gray')->placeholder('—')->toggleable(),
                 TextColumn::make('nazev')->label('Zařízení')->searchable(['nazev', 'seriove_cislo'])->sortable()->weight('medium')
-                    ->description(fn (ZapujcniZarizeni $r) => trim('Z-' . str_pad($r->id, 3, '0', STR_PAD_LEFT)
-                        . ($r->seriove_cislo ? ' · SN ' . $r->seriove_cislo : '')
-                        . ($r->puvodText() ? ' · z: ' . $r->puvodText() : ''), ' ·') ?: null),
+                    ->description(fn (ZapujcniZarizeni $r) => trim('Z-'.str_pad($r->id, 3, '0', STR_PAD_LEFT)
+                        .($r->seriove_cislo ? ' · SN '.$r->seriove_cislo : '')
+                        .($r->puvodText() ? ' · z: '.$r->puvodText() : ''), ' ·') ?: null),
                 TextColumn::make('dostupnost')->label('Dostupnost')->badge()
                     ->getStateUsing(fn (ZapujcniZarizeni $r) => ! $r->aktivni ? 'Vyřazeno'
                         : (($p = $r->aktualniPolozka()) ? 'Zapůjčeno' : 'Volné'))
@@ -143,7 +151,7 @@ class ZapujcniZarizeniResource extends Resource
                         }
                         $z = $p->zapujcka;
 
-                        return $z->cislo . ' · ' . ($z->zakaznik?->nazev ?? '') . ($z->vratit_do ? ' · do ' . $z->vratit_do->format('d.m.') : '');
+                        return $z->cislo.' · '.($z->zakaznik?->nazev ?? '').($z->vratit_do ? ' · do '.$z->vratit_do->format('d.m.') : '');
                     })
                     ->url(fn (ZapujcniZarizeni $r) => ($p = $r->aktualniPolozka())
                         ? ZapujckaResource::getUrl('edit', ['record' => $p->zapujcka_id]) : null),
@@ -152,7 +160,7 @@ class ZapujcniZarizeniResource extends Resource
                 TextColumn::make('hodnota')->label('Hodnota')->money('CZK')->sortable()->toggleable(),
                 TextColumn::make('kauce')->label('Kauce')->money('CZK')->placeholder('—'),
                 TextColumn::make('denni_sazba')->label('Ceník')->placeholder('—')->toggleable()
-                    ->formatStateUsing(fn ($state, ZapujcniZarizeni $record) => (new \App\Models\Zapujcka([
+                    ->formatStateUsing(fn ($state, ZapujcniZarizeni $record) => (new Zapujcka([
                         'denni_sazba' => $record->denni_sazba, 'vikend_sazba' => $record->vikend_sazba, 'vikend_cely' => $record->vikend_cely,
                     ]))->tarifText())->wrap(),
                 TextColumn::make('polozky_count')->label('Zapůjčeno ×')->counts('polozky')->sortable()->toggleable(),
@@ -175,28 +183,24 @@ class ZapujcniZarizeniResource extends Resource
                     ->visible(fn (ZapujcniZarizeni $r) => $r->aktivni && ($r->sklad_polozka_id || $r->obchod_id) && ! $r->aktualniPolozka())
                     ->requiresConfirmation()
                     ->modalDescription(fn (ZapujcniZarizeni $r) => $r->sklad_polozka_id
-                        ? 'Kus se vrátí na sklad (+1 ks u „' . $r->skladPolozka?->nazev . '") a zmizí ze zápůjčního skladu.'
+                        ? 'Kus se vrátí na sklad (+1 ks u „'.$r->skladPolozka?->nazev.'") a zmizí ze zápůjčního skladu.'
                         : 'Kus bude v bazaru znovu „Skladem" k prodeji a přestane se nabízet k zápůjčce.')
                     ->action(function (ZapujcniZarizeni $r) {
                         try {
                             $r->prevestZpet();
-                            \Filament\Notifications\Notification::make()->success()->title('Převedeno zpět')->send();
+                            Notification::make()->success()->title('Převedeno zpět')->send();
                         } catch (\RuntimeException $e) {
-                            \Filament\Notifications\Notification::make()->warning()->title($e->getMessage())->send();
+                            Notification::make()->warning()->title($e->getMessage())->send();
                         }
                     }),
-                Action::make('stitek')->label('Štítek')->icon('heroicon-o-tag')->color('primary')->button()
-                    ->tooltip('Identifikační štítek 50×30 mm (PDF k tisku)')
-                    ->url(fn (ZapujcniZarizeni $r) => route('tisk.zapujcni.stitek', ['zarizeni' => $r]))->openUrlInNewTab(),
-                Action::make('stitek_png')->label('PNG')->icon('heroicon-o-arrow-down-tray')->color('gray')
-                    ->tooltip('Stáhnout štítek jako obrázek PNG')
-                    ->url(fn (ZapujcniZarizeni $r) => route('tisk.zapujcni.stitek-png', ['zarizeni' => $r,
-                        'soubor' => 'Stitek-zapujcka-' . $r->id . '.png'])),
+                Action::make('stitek_png')->label('Štítek')->icon('heroicon-o-tag')->color('primary')->button()
+                    ->tooltip('Stáhnout identifikační štítek 50×30 mm (PNG)')
+                    ->url(fn (ZapujcniZarizeni $r) => $r->stitekPngUrl()),
             ])
             ->toolbarActions([
-                \Filament\Actions\BulkAction::make('stitky')->label('Tisk štítků vybraných')->icon('heroicon-o-tag')
-                    ->action(fn ($records, $livewire) => $livewire->js('window.open(' . json_encode(
-                        route('tisk.zapujcni.stitek', ['ids' => $records->pluck('id')->implode(',')])) . ', "_blank")'))
+                BulkAction::make('stitky')->label('Stáhnout štítky vybraných')->icon('heroicon-o-tag')
+                    ->action(fn ($records, $livewire) => $livewire->js(Tisk::jsStahnout(
+                        $records->map(fn ($r) => $r->stitekPngUrl())->all())))
                     ->deselectRecordsAfterCompletion(),
             ]);
     }

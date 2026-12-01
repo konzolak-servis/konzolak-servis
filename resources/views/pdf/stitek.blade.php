@@ -16,7 +16,7 @@
 </style>
 </head>
 <body>
-@php($zarizeni = $z->vsechnaZarizeni())
+@php($zarizeni = $z->vsechnaZarizeni()->when($jenZarizeni ?? null, fn ($c, $id) => $c->where('id', $id)->values()))
 <table>
     <tr>
         <td style="vertical-align:top">

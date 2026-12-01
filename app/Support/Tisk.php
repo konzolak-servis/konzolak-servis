@@ -2,6 +2,13 @@
 
 namespace App\Support;
 
+use App\Models\Faktura;
+use App\Models\FakturaPolozka;
+use App\Models\Firma;
+use App\Models\Nabidka;
+use App\Models\NabidkaPolozka;
+use App\Models\Zakaznik;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Response;
 use Mpdf\Mpdf;
 
@@ -11,6 +18,18 @@ class Tisk
      * Vyrenderuje blade šablonu do PDF a vrátí ji k zobrazení v prohlížeči (k tisku).
      * $format: 'a4' (výchozí) nebo 'stitek' (malý štítek na zařízení 50 × 30 mm).
      */
+    /**
+     * JavaScript, který v prohlížeči postupně stáhne více souborů – každý zvlášť (např. PNG štítky do telefonu).
+     *
+     * @param  list<string>  $urls
+     */
+    public static function jsStahnout(array $urls): string
+    {
+        return '(async () => { for (const u of '.json_encode(array_values($urls)).') {'
+            .' const a = document.createElement("a"); a.href = u; a.download = ""; document.body.appendChild(a); a.click(); a.remove();'
+            .' await new Promise(r => setTimeout(r, 900)); } })()';
+    }
+
     public static function pdf(string $view, array $data, string $filename, string $format = 'a4'): Response
     {
         $tmp = storage_path('app/mpdf');
@@ -45,9 +64,9 @@ class Tisk
         // Patičku (podpisy + meta) si nastavuje každá A4 šablona přes <htmlpagefooter>.
         $mpdf->WriteHTML(view($view, $data)->render());
 
-        return response($mpdf->Output($filename . '.pdf', 'S'), 200, [
+        return response($mpdf->Output($filename.'.pdf', 'S'), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '.pdf"',
+            'Content-Disposition' => 'inline; filename="'.$filename.'.pdf"',
         ]);
     }
 
@@ -93,9 +112,9 @@ class Tisk
             }
         }
 
-        return response($mpdf->Output($filename . '.pdf', 'S'), 200, [
+        return response($mpdf->Output($filename.'.pdf', 'S'), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '.pdf"',
+            'Content-Disposition' => 'inline; filename="'.$filename.'.pdf"',
         ]);
     }
 
@@ -106,15 +125,15 @@ class Tisk
         $zakaznikId = $data['zakaznik_id'] ?? null;
         unset($data['polozky']);
 
-        $n = (new \App\Models\Nabidka)->forceFill($data);
+        $n = (new Nabidka)->forceFill($data);
         $n->cislo = 'NÁHLED';
-        $n->setRelation('zakaznik', $zakaznikId ? \App\Models\Zakaznik::find($zakaznikId) : null);
+        $n->setRelation('zakaznik', $zakaznikId ? Zakaznik::find($zakaznikId) : null);
 
-        $polozky = self::radky($polozkyRaw, \App\Models\NabidkaPolozka::class);
+        $polozky = self::radky($polozkyRaw, NabidkaPolozka::class);
         $n->setRelation('polozky', $polozky);
         $n->celkem = $polozky->sum('cena_celkem');
 
-        return self::pdf('pdf.nabidka', ['firma' => \App\Models\Firma::get(), 'n' => $n], 'Nahled-nabidky');
+        return self::pdf('pdf.nabidka', ['firma' => Firma::get(), 'n' => $n], 'Nahled-nabidky');
     }
 
     /** Náhled faktury z rozpracovaného formuláře. */
@@ -124,24 +143,24 @@ class Tisk
         $zakaznikId = $data['zakaznik_id'] ?? null;
         unset($data['polozky']);
 
-        $f = (new \App\Models\Faktura)->forceFill($data);
+        $f = (new Faktura)->forceFill($data);
         $f->cislo = 'NÁHLED';
         $f->variabilni_symbol = 'náhled';
-        $f->setRelation('zakaznik', $zakaznikId ? \App\Models\Zakaznik::find($zakaznikId) : null);
+        $f->setRelation('zakaznik', $zakaznikId ? Zakaznik::find($zakaznikId) : null);
 
-        $polozky = self::radky($polozkyRaw, \App\Models\FakturaPolozka::class);
+        $polozky = self::radky($polozkyRaw, FakturaPolozka::class);
         $f->setRelation('polozky', $polozky);
         $f->celkem = $polozky->sum('cena_celkem');
 
         return self::pdf('pdf.faktura', [
-            'firma' => \App\Models\Firma::get(),
+            'firma' => Firma::get(),
             'f' => $f,
             'qrPlatba' => '',
         ], 'Nahled-faktury');
     }
 
     /** Pole řádků z repeateru → Eloquent kolekce modelů s dopočtenou cenou. */
-    private static function radky(array $raw, string $model): \Illuminate\Database\Eloquent\Collection
+    private static function radky(array $raw, string $model): Collection
     {
         $items = collect(array_values($raw))->map(function ($p) use ($model) {
             $m = (new $model)->forceFill(is_array($p) ? $p : (array) $p);
@@ -152,6 +171,6 @@ class Tisk
             return $m;
         })->all();
 
-        return new \Illuminate\Database\Eloquent\Collection($items);
+        return new Collection($items);
     }
 }

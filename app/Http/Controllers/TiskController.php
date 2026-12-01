@@ -62,9 +62,11 @@ class TiskController extends Controller
     public function stitek(Zakazka $zakazka): Response
     {
         $zakazka->load(['zakaznik', 'zarizeni']);
+        $jenZarizeni = request()->integer('zar') ?: null;
 
         return Tisk::pdf('pdf.stitek', [
             'z' => $zakazka,
+            'jenZarizeni' => $jenZarizeni,
             'qr' => Qr::sLogemDataUri($this->stavUrl($zakazka)),
         ], 'Stitek-'.$zakazka->cislo, 'stitek');
     }
@@ -101,26 +103,30 @@ class TiskController extends Controller
     private function pngZPdf(string $pdf, string $nazevSouboru): Response
     {
         $adr = storage_path('app/mpdf');
-        $vstup = tempnam($adr, 'stitek').'.pdf';
-        $vystup = substr($vstup, 0, -4).'.png';
+        $zaklad = tempnam($adr, 'stitek');
+        $vstup = $zaklad.'.pdf';
         file_put_contents($vstup, $pdf);
+        $stranky = [];
 
         try {
-            $gs = Process::timeout(30)->run([
+            $gs = Process::timeout(120)->run([
                 PHP_OS_FAMILY === 'Windows' ? 'gswin64c' : 'gs',
                 '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE',
                 '-sDEVICE=png16m', '-r600', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4',
-                '-sOutputFile='.$vystup, $vstup,
+                '-sOutputFile='.$zaklad.'-%03d.png', $vstup,
             ]);
-            abort_unless($gs->successful() && is_file($vystup), 500, 'Převod štítku na PNG se nepodařil (chybí Ghostscript?).');
-            $png = file_get_contents($vystup);
+            $stranky = glob($zaklad.'-*.png') ?: [];
+            sort($stranky);
+            abort_unless($gs->successful() && $stranky !== [], 500, 'Převod štítku na PNG se nepodařil (chybí Ghostscript?).');
+
+            $obsah = file_get_contents($stranky[0]);
         } finally {
             @unlink($vstup);
-            @unlink($vystup);
-            @unlink(substr($vstup, 0, -4)); // prázdný soubor z tempnam
+            array_map('unlink', $stranky);
+            @unlink($zaklad); // prázdný soubor z tempnam
         }
 
-        return response($png, 200, [
+        return response($obsah, 200, [
             'Content-Type' => 'image/png',
             'Content-Disposition' => 'attachment; filename="'.$nazevSouboru.'"',
         ]);

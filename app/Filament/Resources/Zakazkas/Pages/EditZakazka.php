@@ -2,12 +2,32 @@
 
 namespace App\Filament\Resources\Zakazkas\Pages;
 
+use App\Filament\Resources\Fakturas\FakturaResource;
+use App\Filament\Resources\Zakazkas\Schemas\ZakazkaForm;
 use App\Filament\Resources\Zakazkas\ZakazkaResource;
+use App\Filament\Resources\Zapujckas\ZapujckaResource;
+use App\Http\Controllers\TiskController;
+use App\Mail\ProtokolZakazky;
+use App\Mail\ZakazkaHotova;
+use App\Models\Faktura;
+use App\Models\Firma;
+use App\Models\Sablona;
+use App\Models\Zakazka;
+use App\Models\Zakaznik;
+use App\Models\Zapujcka;
+use App\Support\FakturaMailer;
+use App\Support\QrPlatba;
+use App\Support\Tisk;
+use App\Support\ZakazkaMailer;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Support\Facades\Mail;
 
 class EditZakazka extends EditRecord
 {
@@ -23,7 +43,7 @@ class EditZakazka extends EditRecord
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        return \App\Filament\Resources\Zakazkas\Schemas\ZakazkaForm::naplnDalsi($data, $this->record);
+        return ZakazkaForm::naplnDalsi($data, $this->record);
     }
 
     /**
@@ -43,7 +63,7 @@ class EditZakazka extends EditRecord
     {
         $this->refreshFormData(['cena_celkem']);
 
-        \App\Filament\Resources\Zakazkas\Schemas\ZakazkaForm::ulozDalsi($this->record, $this->form->getRawState());
+        ZakazkaForm::ulozDalsi($this->record, $this->form->getRawState());
 
         // Když se stav ve formuláři přepne na „Hotovo" (ne přes tlačítko
         // „Opraveno + oznámit"), stejně pošli zákazníkovi oznámení o vyzvednutí.
@@ -68,14 +88,14 @@ class EditZakazka extends EditRecord
 
             // Náhradní zařízení po dobu opravy (zápůjčka zdarma s kaucí)
             Action::make('zapujcka_otevrit')
-                ->label(fn () => 'Zápůjčka ' . \App\Models\Zapujcka::where('zakazka_id', $this->record->id)->where('stav', 'zapujceno')->value('cislo'))
+                ->label(fn () => 'Zápůjčka '.Zapujcka::where('zakazka_id', $this->record->id)->where('stav', 'zapujceno')->value('cislo'))
                 ->icon('heroicon-o-arrows-right-left')
                 ->color('warning')
                 ->button()
                 ->tooltip('Zákazník má zapůjčené náhradní zařízení – při vydání opravy ho musí vrátit')
-                ->visible(fn () => \App\Models\Zapujcka::where('zakazka_id', $this->record->id)->where('stav', 'zapujceno')->exists())
-                ->url(fn () => \App\Filament\Resources\Zapujckas\ZapujckaResource::getUrl('edit', [
-                    'record' => \App\Models\Zapujcka::where('zakazka_id', $this->record->id)->where('stav', 'zapujceno')->value('id')])),
+                ->visible(fn () => Zapujcka::where('zakazka_id', $this->record->id)->where('stav', 'zapujceno')->exists())
+                ->url(fn () => ZapujckaResource::getUrl('edit', [
+                    'record' => Zapujcka::where('zakazka_id', $this->record->id)->where('stav', 'zapujceno')->value('id')])),
             Action::make('zapujcit_nahradni')
                 ->label('Půjčit náhradní')
                 ->icon('heroicon-o-arrows-right-left')
@@ -83,8 +103,8 @@ class EditZakazka extends EditRecord
                 ->button()
                 ->tooltip('Nová zápůjčka zdarma po dobu opravy – zákazník a zakázka se vyplní samy')
                 ->visible(fn () => ! in_array($this->record->stav, ['vydano', 'storno', 'nerentabilni'], true)
-                    && ! \App\Models\Zapujcka::where('zakazka_id', $this->record->id)->where('stav', 'zapujceno')->exists())
-                ->url(fn () => \App\Filament\Resources\Zapujckas\ZapujckaResource::getUrl('create', ['zakazka' => $this->record->id])),
+                    && ! Zapujcka::where('zakazka_id', $this->record->id)->where('stav', 'zapujceno')->exists())
+                ->url(fn () => ZapujckaResource::getUrl('create', ['zakazka' => $this->record->id])),
 
             // Servisní list (doklad o převzetí) zákazníkovi – jen ručně, nic se neposílá automaticky
             Action::make('mail_doklad')
@@ -95,7 +115,7 @@ class EditZakazka extends EditRecord
                 ->requiresConfirmation(fn () => $this->maEmailZakaznika())
                 ->modalHeading('Odeslat servisní list zákazníkovi')
                 ->modalDescription(fn () => $this->maEmailZakaznika()
-                    ? 'Pošle doklad o převzetí v PDF na ' . $this->record->zakaznik?->email . '.'
+                    ? 'Pošle doklad o převzetí v PDF na '.$this->record->zakaznik?->email.'.'
                     : null)
                 ->modalSubmitActionLabel('Odeslat')
                 ->schema(fn () => $this->maEmailZakaznika() ? [] : [$this->polePriEmailu()])
@@ -162,14 +182,14 @@ class EditZakazka extends EditRecord
                 ->button()
                 ->visible(fn () => $this->record->stav !== 'vydano')
                 ->schema([
-                    \Filament\Forms\Components\Radio::make('zpusob_uhrady')
+                    Radio::make('zpusob_uhrady')
                         ->label('Platba')
-                        ->options(\App\Models\Zakazka::ZPUSOBY_UHRADY)
+                        ->options(Zakazka::ZPUSOBY_UHRADY)
                         ->default($this->record->zpusob_uhrady ?? 'hotove')
                         ->inline()
                         ->live()
                         ->required(),
-                    \Filament\Forms\Components\Toggle::make('platba_na_miste')
+                    Toggle::make('platba_na_miste')
                         ->label('Zaplatil QR / převodem přímo u mě (eviduje se v EET)')
                         ->helperText('Nech vypnuté, když platí převodem z domova (na dálku) – pak se do EET neposílá.')
                         ->default((bool) $this->record->platba_na_miste)
@@ -177,7 +197,7 @@ class EditZakazka extends EditRecord
                 ])
                 ->modalHeading('Uzavřít zakázku')
                 ->modalDescription('Nastaví „Vydáno" a zapíše příjem do peněžního deníku. Servisní protokol už zákazník '
-                    . 'dostal e-mailem při přechodu na „Hotovo" – tady se znovu neposílá.')
+                    .'dostal e-mailem při přechodu na „Hotovo" – tady se znovu neposílá.')
                 ->modalSubmitActionLabel('Uzavřít zakázku')
                 ->action(function (array $data) {
                     $this->record->update([
@@ -192,21 +212,21 @@ class EditZakazka extends EditRecord
                     $this->fillForm();
 
                     Notification::make()
-                        ->title('Zakázka ' . $this->record->cislo . ' uzavřena')
-                        ->body('Platba ' . (\App\Models\Zakazka::ZPUSOBY_UHRADY[$data['zpusob_uhrady']] ?? '')
-                            . ' · zapsáno do peněžního deníku. Protokol najdeš v „Další → Servisní protokol".')
+                        ->title('Zakázka '.$this->record->cislo.' uzavřena')
+                        ->body('Platba '.(Zakazka::ZPUSOBY_UHRADY[$data['zpusob_uhrady']] ?? '')
+                            .' · zapsáno do peněžního deníku. Protokol najdeš v „Další → Servisní protokol".')
                         ->success()
                         ->send();
                 }),
 
             // Faktura už existuje → rovnou ji otevřít (bez okna „Vytvořit fakturu").
             Action::make('otevrit_fakturu')
-                ->label(fn () => 'Otevřít fakturu ' . $this->record->faktura?->cislo)
+                ->label(fn () => 'Otevřít fakturu '.$this->record->faktura?->cislo)
                 ->icon('heroicon-o-document-check')
                 ->color('success')
                 ->visible(fn () => (bool) $this->record->faktura)
                 ->url(fn () => $this->record->faktura
-                    ? \App\Filament\Resources\Fakturas\FakturaResource::getUrl('edit', ['record' => $this->record->faktura])
+                    ? FakturaResource::getUrl('edit', ['record' => $this->record->faktura])
                     : null),
 
             Action::make('vytvorit_fakturu')
@@ -218,18 +238,18 @@ class EditZakazka extends EditRecord
                 ->modalDescription('Variabilní symbol se vyplní číslem zakázky. Fakturuješ-li na firmu, zadej IČO – odběratel se najde nebo načte z registru ARES.')
                 ->modalSubmitActionLabel('Vytvořit fakturu')
                 ->schema(fn () => $this->record->faktura ? [] : [
-                    \Filament\Forms\Components\TextInput::make('ico')->label('IČO odběratele (nepovinné)')
+                    TextInput::make('ico')->label('IČO odběratele (nepovinné)')
                         ->placeholder('nech prázdné = zákazník zakázky')->maxLength(12),
                 ])
-                ->action(function (array $data, \Filament\Actions\Action $action) {
+                ->action(function (array $data, Action $action) {
                     if ($this->record->faktura) {
-                        return redirect(\App\Filament\Resources\Fakturas\FakturaResource::getUrl('edit', ['record' => $this->record->faktura]));
+                        return redirect(FakturaResource::getUrl('edit', ['record' => $this->record->faktura]));
                     }
 
                     $zakaznikId = $this->record->zakaznik_id;
                     if (filled($data['ico'] ?? null)) {
                         try {
-                            [$firma] = \App\Models\Zakaznik::najdiNeboZalozPodleIco((string) $data['ico']);
+                            [$firma] = Zakaznik::najdiNeboZalozPodleIco((string) $data['ico']);
                             $zakaznikId = $firma->id;
                             // jméno osoby ze zakázky se uloží u firmy jako kontaktní osoba (zobrazí se na faktuře)
                             if (blank($firma->jmeno) && $this->record->zakaznik && $this->record->zakaznik->id !== $firma->id) {
@@ -243,7 +263,7 @@ class EditZakazka extends EditRecord
                         }
                     }
 
-                    $f = \App\Models\Faktura::create([
+                    $f = Faktura::create([
                         'zakaznik_id' => $zakaznikId,
                         'zakazka_id' => $this->record->id,
                         'forma_uhrady' => $this->record->zpusob_uhrady === 'hotove' ? 'hotově' : 'převodem',
@@ -256,7 +276,7 @@ class EditZakazka extends EditRecord
                     if ($uctovane->isEmpty()) {
                         $f->polozky()->create([
                             'zarizeni_text' => $zarizeni,
-                            'popis' => 'Oprava ' . $this->record->cislo,
+                            'popis' => 'Oprava '.$this->record->cislo,
                             'mnozstvi' => 1,
                             'cena' => (float) $this->record->cena_celkem,
                         ]);
@@ -274,7 +294,7 @@ class EditZakazka extends EditRecord
                     if ($this->record->slevaCastka() > 0) {
                         $f->polozky()->create([
                             'popis' => $this->record->slevaPopis()
-                                . ($this->record->sleva_kod ? ' (' . $this->record->sleva_kod . ')' : ''),
+                                .($this->record->sleva_kod ? ' ('.$this->record->sleva_kod.')' : ''),
                             'mnozstvi' => 1,
                             'cena' => -1 * $this->record->slevaCastka(),
                         ]);
@@ -299,7 +319,7 @@ class EditZakazka extends EditRecord
                     $f->refresh();
                     $this->odesliFakturuEmailem($f);
 
-                    return redirect(\App\Filament\Resources\Fakturas\FakturaResource::getUrl('edit', ['record' => $f]));
+                    return redirect(FakturaResource::getUrl('edit', ['record' => $f]));
                 }),
 
             // WhatsApp – rychlá zpráva zákazníkovi ze šablon
@@ -331,15 +351,11 @@ class EditZakazka extends EditRecord
                     ->icon('heroicon-o-printer')
                     ->url(fn () => $this->record->tiskUrl('protokol', ['cb' => 1]))
                     ->openUrlInNewTab(),
-                Action::make('stitek')
-                    ->label('Štítek na zařízení (PDF)')
-                    ->icon('heroicon-o-tag')
-                    ->url(fn () => $this->record->tiskUrl('stitek'))
-                    ->openUrlInNewTab(),
                 Action::make('stitek_png')
-                    ->label('Štítek – stáhnout PNG')
-                    ->icon('heroicon-o-photo')
-                    ->url(fn () => $this->record->tiskUrl('stitek-png')),
+                    ->label(fn () => ($pocet = $this->record->vsechnaZarizeni()->count()) > 1
+                        ? "Štítky na zařízení – stáhnout ({$pocet}×)" : 'Štítek na zařízení – stáhnout')
+                    ->icon('heroicon-o-tag')
+                    ->action(fn () => $this->js(Tisk::jsStahnout($this->record->stitkyUrl()))),
 
                 Action::make('mail_protokol')
                     ->label('Poslat protokol e-mailem')
@@ -348,7 +364,7 @@ class EditZakazka extends EditRecord
                     ->schema(fn () => $this->maEmailZakaznika() ? [] : [$this->polePriEmailu()])
                     ->action(fn (array $data) => $this->odesliProtokolEmailem($data['email'] ?? null)),
                 Action::make('mail_faktura')
-                    ->label(fn () => 'Poslat fakturu ' . $this->record->faktura?->cislo . ' e-mailem')
+                    ->label(fn () => 'Poslat fakturu '.$this->record->faktura?->cislo.' e-mailem')
                     ->icon('heroicon-o-envelope')
                     ->color('info')
                     ->visible(fn () => (bool) $this->record->faktura)
@@ -363,19 +379,19 @@ class EditZakazka extends EditRecord
                     ->requiresConfirmation()
                     ->modalDescription('Vytvoří novou zakázku navázanou na tuto jako reklamaci (bez ceny).')
                     ->action(function () {
-                        $r = \App\Models\Zakazka::create([
+                        $r = Zakazka::create([
                             'reklamace_k_id' => $this->record->id,
                             'zakaznik_id' => $this->record->zakaznik_id,
                             'zarizeni_id' => $this->record->zarizeni_id,
                             'stav' => 'prijato',
-                            'popis_zavady' => 'Reklamace zakázky ' . $this->record->cislo
-                                . "\nPůvodní práce: " . ($this->record->navrh_reseni_prace ?: '—'),
+                            'popis_zavady' => 'Reklamace zakázky '.$this->record->cislo
+                                ."\nPůvodní práce: ".($this->record->navrh_reseni_prace ?: '—'),
                             'zaruka_mesice' => $this->record->zaruka_mesice,
                         ]);
 
                         $r->dalsiZarizeni()->attach($this->record->dalsiZarizeni->pluck('id')->all());
 
-                        return redirect(\App\Filament\Resources\Zakazkas\ZakazkaResource::getUrl('edit', ['record' => $r]));
+                        return redirect(ZakazkaResource::getUrl('edit', ['record' => $r]));
                     }),
 
                 DeleteAction::make(),
@@ -393,7 +409,7 @@ class EditZakazka extends EditRecord
         $this->fillForm();
 
         Notification::make()
-            ->title('Stav změněn na „' . (\App\Models\Zakazka::STAVY[$stav] ?? $stav) . '"')
+            ->title('Stav změněn na „'.(Zakazka::STAVY[$stav] ?? $stav).'"')
             ->success()
             ->send();
     }
@@ -406,9 +422,9 @@ class EditZakazka extends EditRecord
     }
 
     /** Pole s e-mailem do modalu odesílacích akcí (předvyplněné e-mailem zákazníka). */
-    private function polePriEmailu(): \Filament\Forms\Components\TextInput
+    private function polePriEmailu(): TextInput
     {
-        return \Filament\Forms\Components\TextInput::make('email')
+        return TextInput::make('email')
             ->label('Odeslat na e-mail')
             ->email()
             ->required()
@@ -423,7 +439,7 @@ class EditZakazka extends EditRecord
         $z = $this->record->fresh();
 
         try {
-            $poslanoNa = \App\Support\ZakazkaMailer::posliDoklad($z, $email);
+            $poslanoNa = ZakazkaMailer::posliDoklad($z, $email);
 
             if (! $poslanoNa) {
                 Notification::make()->title('Zadej e-mail, na který se má doklad poslat')->warning()->send();
@@ -431,33 +447,33 @@ class EditZakazka extends EditRecord
                 return;
             }
 
-            Notification::make()->title('Doklad o převzetí odeslán na ' . $poslanoNa)->success()->send();
+            Notification::make()->title('Doklad o převzetí odeslán na '.$poslanoNa)->success()->send();
         } catch (\Throwable $e) {
             Notification::make()->title('Doklad se nepodařilo odeslat e-mailem')
-                ->body('Pošli ho ručně. ' . $e->getMessage())->danger()->send();
+                ->body('Pošli ho ručně. '.$e->getMessage())->danger()->send();
         }
     }
 
     /** Pošle vytvořenou fakturu zákazníkovi e-mailem (PDF příloha). */
-    private function odesliFakturuEmailem(\App\Models\Faktura $f, ?string $email = null): void
+    private function odesliFakturuEmailem(Faktura $f, ?string $email = null): void
     {
         $email = $email ?: $f->zakaznik?->email;
 
         if (! $email) {
-            Notification::make()->title('Faktura ' . $f->cislo . ' vytvořena')
+            Notification::make()->title('Faktura '.$f->cislo.' vytvořena')
                 ->body('Zadej e-mail, na který se má faktura poslat.')->success()->send();
 
             return;
         }
 
         try {
-            \App\Support\FakturaMailer::odesli($f, $email);
+            FakturaMailer::odesli($f, $email);
 
-            Notification::make()->title('Faktura ' . $f->cislo . ' vytvořena a odeslána na ' . $email)
+            Notification::make()->title('Faktura '.$f->cislo.' vytvořena a odeslána na '.$email)
                 ->success()->send();
         } catch (\Throwable $e) {
-            Notification::make()->title('Faktura ' . $f->cislo . ' vytvořena, ale e-mail selhal')
-                ->body('Pošli ji ručně. ' . $e->getMessage())->warning()->send();
+            Notification::make()->title('Faktura '.$f->cislo.' vytvořena, ale e-mail selhal')
+                ->body('Pošli ji ručně. '.$e->getMessage())->warning()->send();
         }
     }
 
@@ -475,16 +491,15 @@ class EditZakazka extends EditRecord
 
         try {
             $prilohy = [
-                'servisni-protokol-' . $z->cislo . '.pdf'
-                    => (new \App\Http\Controllers\TiskController)->servisniProtokol($z)->getContent(),
+                'servisni-protokol-'.$z->cislo.'.pdf' => (new TiskController)->servisniProtokol($z)->getContent(),
             ];
 
-            \Illuminate\Support\Facades\Mail::to($email)->send(new \App\Mail\ProtokolZakazky($z, $prilohy));
+            Mail::to($email)->send(new ProtokolZakazky($z, $prilohy));
 
-            Notification::make()->title('Servisní protokol odeslán na ' . $email)->success()->send();
+            Notification::make()->title('Servisní protokol odeslán na '.$email)->success()->send();
         } catch (\Throwable $e) {
             Notification::make()->title('Protokol se nepodařilo odeslat e-mailem')
-                ->body('Zakázka je uzavřená, protokol pošli ručně. ' . $e->getMessage())
+                ->body('Zakázka je uzavřená, protokol pošli ručně. '.$e->getMessage())
                 ->danger()->send();
         }
     }
@@ -496,35 +511,35 @@ class EditZakazka extends EditRecord
         $z = $this->record;
         $odkaz = route('verejne.stav', [
             'zakazka' => $z->id,
-            'token' => \App\Support\QrPlatba::token('stav', $z->id),
+            'token' => QrPlatba::token('stav', $z->id),
         ]);
 
-        return 'Konzolák Zlín: Převzali jsme vaše zařízení' . ($z->zarizeniText() ? ' (' . $z->zarizeniText() . ')' : '')
-            . ' do opravy, číslo zakázky ' . $z->cislo . '. Doklad o převzetí posílám v příloze – při vyzvednutí ho prosím předložte. '
-            . 'Stav opravy můžete sledovat zde: ' . $odkaz . ' '
-            . 'Tel. ' . (\App\Models\Firma::get()->telefon ?: '');
+        return 'Konzolák Zlín: Převzali jsme vaše zařízení'.($z->zarizeniText() ? ' ('.$z->zarizeniText().')' : '')
+            .' do opravy, číslo zakázky '.$z->cislo.'. Doklad o převzetí posílám v příloze – při vyzvednutí ho prosím předložte. '
+            .'Stav opravy můžete sledovat zde: '.$odkaz.' '
+            .'Tel. '.(Firma::get()->telefon ?: '');
     }
 
     private function zpravaProZakaznika(): string
     {
         $z = $this->record;
 
-        return 'Konzolák Zlín: Vaše zakázka ' . $z->cislo
-            . ($z->zpusob_vydani === 'odeslani' ? ' je hotová, brzy ji odešleme zpět. ' : ' je hotová a připravená k vyzvednutí. ')
-            . ($z->cena_celkem > 0 ? ($z->jeDobirka() ? 'Zásilka jde na dobírku (' . number_format($z->doplatek(), 0, ' ', ' ') . ' Kč), předem nic neplaťte. ' : 'K úhradě ' . number_format($z->doplatek(), 0, ' ', ' ') . ' Kč. ') : '')
-            . 'Tel. ' . (\App\Models\Firma::get()->telefon ?: '');
+        return 'Konzolák Zlín: Vaše zakázka '.$z->cislo
+            .($z->zpusob_vydani === 'odeslani' ? ' je hotová, brzy ji odešleme zpět. ' : ' je hotová a připravená k vyzvednutí. ')
+            .($z->cena_celkem > 0 ? ($z->jeDobirka() ? 'Zásilka jde na dobírku ('.number_format($z->doplatek(), 0, ' ', ' ').' Kč), předem nic neplaťte. ' : 'K úhradě '.number_format($z->doplatek(), 0, ' ', ' ').' Kč. ') : '')
+            .'Tel. '.(Firma::get()->telefon ?: '');
     }
 
     /** Doplní zástupné značky {cislo}, {cena}, {odkaz}… do textu šablony. */
     private function vyplnSablonu(string $text): string
     {
         $z = $this->record;
-        $firma = \App\Models\Firma::get();
+        $firma = Firma::get();
         $doplatek = $z->doplatek();
 
         $odkaz = route('verejne.stav', [
             'zakazka' => $z->id,
-            'token' => \App\Support\QrPlatba::token('stav', $z->id),
+            'token' => QrPlatba::token('stav', $z->id),
         ]);
 
         return strtr($text, [
@@ -534,7 +549,7 @@ class EditZakazka extends EditRecord
             '{cena}' => number_format((float) $z->cena_celkem, 0, ',', ' '),
             '{doplatek}' => number_format($doplatek, 0, ',', ' '),
             '{zaloha}' => number_format((float) $z->zaloha, 0, ',', ' '),
-            '{stav}' => \App\Models\Zakazka::STAVY[$z->stav] ?? $z->stav,
+            '{stav}' => Zakazka::STAVY[$z->stav] ?? $z->stav,
             '{tel}' => $firma->telefon ?? '',
             '{firma}' => $firma->nazev ?? '',
             '{odkaz}' => $odkaz,
@@ -546,7 +561,7 @@ class EditZakazka extends EditRecord
     {
         $tel = $this->telefonMezinarodne();
 
-        $wa = fn (string $text) => 'https://wa.me/' . $tel . '?text=' . rawurlencode($text);
+        $wa = fn (string $text) => 'https://wa.me/'.$tel.'?text='.rawurlencode($text);
 
         // wa.me neumí předvyplnit přílohu (omezení WhatsAppu, ne naší appky). Dřív jsem
         // to zkoušel udělat jedním klikem – $this->js() spustilo synteticky a.click()
@@ -582,10 +597,10 @@ class EditZakazka extends EditRecord
                 ->openUrlInNewTab(),
         ];
 
-        foreach (\App\Models\Sablona::query()
+        foreach (Sablona::query()
             ->where('typ', 'whatsapp')->where('aktivni', true)
             ->orderBy('poradi')->orderBy('nazev')->get() as $s) {
-            $akce[] = Action::make('wa_' . $s->id)
+            $akce[] = Action::make('wa_'.$s->id)
                 ->label($s->nazev)
                 ->icon('heroicon-o-chat-bubble-left-right')
                 ->url(fn () => $wa($this->vyplnSablonu($s->text)))
@@ -605,7 +620,7 @@ class EditZakazka extends EditRecord
         }
 
         if (strlen($tel) === 9) {
-            $tel = '420' . $tel;              // české číslo bez předvolby
+            $tel = '420'.$tel;              // české číslo bez předvolby
         }
 
         return $tel;
@@ -623,11 +638,11 @@ class EditZakazka extends EditRecord
         // nemusí dostávat dva e-maily – jeden při hotovo, druhý znovu při uzavření).
         if ($zk?->email) {
             try {
-                \Illuminate\Support\Facades\Mail::to($zk->email)->send(new \App\Mail\ZakazkaHotova($z));
-                Notification::make()->title('E-mail odeslán na ' . $zk->email)->success()->send();
+                Mail::to($zk->email)->send(new ZakazkaHotova($z));
+                Notification::make()->title('E-mail odeslán na '.$zk->email)->success()->send();
             } catch (\Throwable $e) {
                 Notification::make()->title('E-mail se nepodařilo odeslat')
-                    ->body('Zkontroluj nastavení pošty (MAIL_* v .env). ' . $e->getMessage())
+                    ->body('Zkontroluj nastavení pošty (MAIL_* v .env). '.$e->getMessage())
                     ->danger()->send();
             }
 
@@ -642,7 +657,7 @@ class EditZakazka extends EditRecord
         if ($wa) {
             Notification::make()
                 ->title('Poslat zákazníkovi přes WhatsApp')
-                ->body('Otevře WhatsApp s připravenou zprávou' . ($zk?->telefon ? ' (' . $zk->telefon . ')' : '') . '.')
+                ->body('Otevře WhatsApp s připravenou zprávou'.($zk?->telefon ? ' ('.$zk->telefon.')' : '').'.')
                 ->info()
                 ->duration(30000)
                 ->actions([
@@ -650,7 +665,7 @@ class EditZakazka extends EditRecord
                         ->label('Otevřít WhatsApp')
                         ->icon('heroicon-o-chat-bubble-left-right')
                         ->color('success')
-                        ->url('https://wa.me/' . $wa . '?text=' . rawurlencode($zprava))
+                        ->url('https://wa.me/'.$wa.'?text='.rawurlencode($zprava))
                         ->openUrlInNewTab(),
                 ])
                 ->send();
