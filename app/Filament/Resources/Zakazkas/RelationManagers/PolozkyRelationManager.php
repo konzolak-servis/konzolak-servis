@@ -3,25 +3,32 @@
 namespace App\Filament\Resources\Zakazkas\RelationManagers;
 
 use App\Models\CenikPolozka;
+use App\Models\Obchod;
 use App\Models\SkladPolozka;
+use App\Models\Zakazka;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\Summarizers\Summarizer;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class PolozkyRelationManager extends RelationManager
 {
@@ -50,7 +57,7 @@ class PolozkyRelationManager extends RelationManager
                 TextInput::make('naklad_interni')->label('Skutečný náklad / ks (skryté, jen pro mě)')
                     ->numeric()->suffix('Kč')
                     ->helperText('Nezávislé na ceně výše – změna účtované ceny zisk nezkreslí.')
-                    ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => $get('typ') === 'material')
+                    ->visible(fn (Get $get) => $get('typ') === 'material')
                     ->columnSpanFull(),
             ]);
     }
@@ -61,8 +68,8 @@ class PolozkyRelationManager extends RelationManager
             ->recordTitleAttribute('nazev')
             ->columns([
                 TextColumn::make('typ')->label('Typ')->badge()
-                    ->formatStateUsing(fn ($state) => $state === 'material' ? 'Materiál' : 'Práce')
-                    ->color(fn ($state) => $state === 'material' ? 'warning' : 'info'),
+                    ->formatStateUsing(fn ($state, $record) => $record->obchod_id ? 'Bazar' : ($state === 'material' ? 'Materiál' : 'Práce'))
+                    ->color(fn ($state, $record) => $record->obchod_id ? 'success' : ($state === 'material' ? 'warning' : 'info')),
                 TextColumn::make('nazev')->label('Název')->wrap(),
                 TextColumn::make('mnozstvi')->label('Množ.')->numeric(),
                 TextColumn::make('cena_ks')->label('Cena/ks')->money('CZK'),
@@ -76,8 +83,8 @@ class PolozkyRelationManager extends RelationManager
                     ->money('CZK')
                     ->color(fn ($record) => $record->uctovat ? null : 'gray')
                     ->formatStateUsing(fn ($state, $record) => $record->uctovat
-                        ? number_format($state, 0, ',', ' ') . ' Kč'
-                        : '(' . number_format($state, 0, ',', ' ') . ' Kč)')
+                        ? number_format($state, 0, ',', ' ').' Kč'
+                        : '('.number_format($state, 0, ',', ' ').' Kč)')
                     ->summarize([
                         Sum::make('uctovano')
                             ->label(fn () => $this->slevaCastka() > 0 ? 'Účtováno celkem (před slevou)' : 'Účtováno celkem')
@@ -87,7 +94,7 @@ class PolozkyRelationManager extends RelationManager
                             ->label(function () {
                                 $z = $this->zakazkaCerstva();
 
-                                return $z->slevaPopis() . ($z->sleva_kod ? ' · ' . $z->sleva_kod : '');
+                                return $z->slevaPopis().($z->sleva_kod ? ' · '.$z->sleva_kod : '');
                             })
                             ->using(fn (Builder $query) => -1 * $this->slevaCastka())
                             ->visible(fn () => $this->slevaCastka() > 0)
@@ -106,7 +113,7 @@ class PolozkyRelationManager extends RelationManager
                             ->label('Náklad na materiál')
                             ->using(fn (Builder $query) => (float) (clone $query)
                                 ->where('typ', 'material')
-                                ->sum(\Illuminate\Support\Facades\DB::raw('mnozstvi * COALESCE(naklad_interni, 0)')))
+                                ->sum(DB::raw('mnozstvi * COALESCE(naklad_interni, 0)')))
                             ->money('CZK'),
                         Summarizer::make('postovne')
                             ->label('Poštovné (platím já)')
@@ -119,7 +126,7 @@ class PolozkyRelationManager extends RelationManager
                                 $uctovano = (float) (clone $query)->where('uctovat', true)->sum('cena_celkem');
                                 $naklad = (float) (clone $query)
                                     ->where('typ', 'material')
-                                    ->sum(\Illuminate\Support\Facades\DB::raw('mnozstvi * COALESCE(naklad_interni, 0)'));
+                                    ->sum(DB::raw('mnozstvi * COALESCE(naklad_interni, 0)'));
 
                                 // Sleva snižuje příjem, zákazníkovi naúčtovaná doprava ho zvyšuje,
                                 // poštovné zaplacené servisem je náklad.
@@ -136,12 +143,12 @@ class PolozkyRelationManager extends RelationManager
                     ->label('Práce z ceníku')
                     ->icon('heroicon-o-list-bullet')
                     ->schema([
-                        \Filament\Forms\Components\ToggleButtons::make('razeni')->label('Řazení')
+                        ToggleButtons::make('razeni')->label('Řazení')
                             ->options(['caste' => 'Nejčastější', 'abeceda' => 'Abecedně', 'zarizeni' => 'Podle zařízení', 'cena' => 'Podle ceny'])
                             ->default('caste')->inline()->live()->dehydrated(false),
                         Select::make('cenik_polozka_id')
                             ->label('Úkon z ceníku')
-                            ->options(fn (\Filament\Schemas\Components\Utilities\Get $get) => $this->cenikPodlePouziti($get('razeni') ?: 'caste'))
+                            ->options(fn (Get $get) => $this->cenikPodlePouziti($get('razeni') ?: 'caste'))
                             ->searchable()
                             ->required(),
                         TextInput::make('mnozstvi')->label('Množství')->numeric()->default(1)->required(),
@@ -162,12 +169,12 @@ class PolozkyRelationManager extends RelationManager
                     ->icon('heroicon-o-cube')
                     ->color('warning')
                     ->schema([
-                        \Filament\Forms\Components\ToggleButtons::make('razeni')->label('Řazení')
+                        ToggleButtons::make('razeni')->label('Řazení')
                             ->options(['caste' => 'Nejčastější', 'abeceda' => 'Abecedně', 'skladem' => 'Nejvíc skladem', 'cena' => 'Podle ceny'])
                             ->default('caste')->inline()->live()->dehydrated(false),
                         Select::make('sklad_polozka_id')
                             ->label('Skladová položka')
-                            ->options(fn (\Filament\Schemas\Components\Utilities\Get $get) => $this->skladPodlePouziti($get('razeni') ?: 'caste'))
+                            ->options(fn (Get $get) => $this->skladPodlePouziti($get('razeni') ?: 'caste'))
                             ->searchable()
                             ->required(),
                         TextInput::make('mnozstvi')->label('Počet ks')->numeric()->default(1)->required(),
@@ -196,6 +203,40 @@ class PolozkyRelationManager extends RelationManager
                         ]);
                     }),
 
+                Action::make('z_bazaru')
+                    ->label('Z bazaru')
+                    ->icon('heroicon-o-shopping-bag')
+                    ->color('success')
+                    ->modalHeading('Prodej kusu z bazaru v rámci zakázky')
+                    ->modalDescription('Kus se přidá do položek zakázky – zákazník ho zaplatí společně s opravou (jeden doklad, jedno QR). V bazaru se označí jako prodaný s odkazem na tuto zakázku.')
+                    ->schema([
+                        Select::make('obchod_id')
+                            ->label('Kus z bazaru')
+                            ->options(fn () => Obchod::where('prodano', false)
+                                ->whereDoesntHave('zapujcniZarizeni', fn ($query) => $query->where('aktivni', true))
+                                ->orderByDesc('datum')->get()
+                                ->mapWithKeys(fn ($o) => [$o->id => $o->cislo.' – '.$o->nazev
+                                    .($o->seriove_cislo ? ' (SN '.$o->seriove_cislo.')' : '')
+                                    .' · investováno '.number_format($o->naklady_celkem, 0, ',', ' ').' Kč'])
+                                ->all())
+                            ->searchable()
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function ($state, Set $set) {
+                                $o = Obchod::find($state);
+                                if ($o && (float) $o->prodejni_cena > 0) {
+                                    $set('cena', (float) $o->prodejni_cena);
+                                }
+                            }),
+                        TextInput::make('cena')->label('Prodejní cena')->numeric()->minValue(0)->required()->suffix('Kč'),
+                        Radio::make('zaruka')->label('Odpovědnost za vady')
+                            ->options([12 => '12 měsíců (použité zboží)', 24 => '24 měsíců'])->default(12)->inline()->required(),
+                    ])
+                    ->action(function (array $data) {
+                        Obchod::findOrFail($data['obchod_id'])
+                            ->prodatDoZakazky($this->getOwnerRecord(), (float) $data['cena'], (int) $data['zaruka']);
+                    }),
+
                 Action::make('dil_zakaznika')
                     ->label('Díl od zákazníka')
                     ->icon('heroicon-o-gift')
@@ -210,7 +251,7 @@ class PolozkyRelationManager extends RelationManager
                         $this->getOwnerRecord()->polozky()->create([
                             'typ' => 'material',
                             'uctovat' => $cena > 0,
-                            'nazev' => $data['nazev'] . ' (díl zákazníka)',
+                            'nazev' => $data['nazev'].' (díl zákazníka)',
                             'mnozstvi' => 1,
                             'cena_ks' => $cena,
                         ]);
@@ -238,20 +279,20 @@ class PolozkyRelationManager extends RelationManager
     /** Poštovné zaplacené servisem (aktuální hodnota ze zakázky). */
     private function postovneNaklad(): float
     {
-        return (float) \App\Models\Zakazka::whereKey($this->getOwnerRecord()->getKey())->value('postovne_naklad');
+        return (float) Zakazka::whereKey($this->getOwnerRecord()->getKey())->value('postovne_naklad');
     }
 
     /** Ceník pro výběr práce. Řazení: caste (nejčastěji účtované) | abeceda | zarizeni (podle zařízení) | cena. */
     private function cenikPodlePouziti(string $razeni = 'caste'): array
     {
-        $pocty = \Illuminate\Support\Facades\DB::table('zakazka_polozky')
+        $pocty = DB::table('zakazka_polozky')
             ->where('typ', 'prace')
             ->selectRaw('nazev, COUNT(*) as pocet')
             ->groupBy('nazev')
             ->pluck('pocet', 'nazev');
 
         $polozky = CenikPolozka::where('aktivni', true)->orderBy('kategorie')->orderBy('poradi')->get();
-        $abc = fn ($t) => \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii((string) $t));
+        $abc = fn ($t) => Str::lower(Str::ascii((string) $t));
 
         $polozky = match ($razeni) {
             'abeceda' => $polozky->sortBy(fn ($c) => $abc($c->nazev)),
@@ -261,21 +302,21 @@ class PolozkyRelationManager extends RelationManager
         };
 
         return $polozky->mapWithKeys(fn ($c) => [
-            $c->id => "{$c->nazev}  –  {$c->cena} Kč" . (($pocty[$c->nazev] ?? 0) > 0 ? "  ·  {$pocty[$c->nazev]}×" : ''),
+            $c->id => "{$c->nazev}  –  {$c->cena} Kč".(($pocty[$c->nazev] ?? 0) > 0 ? "  ·  {$pocty[$c->nazev]}×" : ''),
         ])->all();
     }
 
     /** Sklad pro výběr materiálu. Řazení: caste | abeceda | skladem (nejvíc kusů) | cena. */
     private function skladPodlePouziti(string $razeni = 'caste'): array
     {
-        $pocty = \Illuminate\Support\Facades\DB::table('zakazka_polozky')
+        $pocty = DB::table('zakazka_polozky')
             ->whereNotNull('sklad_polozka_id')
             ->selectRaw('sklad_polozka_id, COUNT(*) as pocet')
             ->groupBy('sklad_polozka_id')
             ->pluck('pocet', 'sklad_polozka_id');
 
         $polozky = SkladPolozka::where('aktivni', true)->where('spotrebni', false)->orderBy('nazev')->get();
-        $abc = fn ($t) => \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii((string) $t));
+        $abc = fn ($t) => Str::lower(Str::ascii((string) $t));
 
         $polozky = match ($razeni) {
             'abeceda' => $polozky->sortBy(fn ($s) => $abc($s->nazev)),
@@ -286,13 +327,13 @@ class PolozkyRelationManager extends RelationManager
 
         return $polozky->mapWithKeys(fn ($s) => [
             $s->id => "{$s->nazev}  (skladem {$s->mnozstvi_skladem}, {$s->cena_ks_prumer} Kč/ks)"
-                . (($pocty[$s->id] ?? 0) > 0 ? "  ·  {$pocty[$s->id]}×" : ''),
+                .(($pocty[$s->id] ?? 0) > 0 ? "  ·  {$pocty[$s->id]}×" : ''),
         ])->all();
     }
 
-    private function zakazkaCerstva(): \App\Models\Zakazka
+    private function zakazkaCerstva(): Zakazka
     {
-        return \App\Models\Zakazka::findOrFail($this->getOwnerRecord()->getKey());
+        return Zakazka::findOrFail($this->getOwnerRecord()->getKey());
     }
 
     /** Aktuální částka slevy zakázky (Kč). */

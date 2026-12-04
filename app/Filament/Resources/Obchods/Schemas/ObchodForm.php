@@ -2,9 +2,11 @@
 
 namespace App\Filament\Resources\Obchods\Schemas;
 
+use App\Filament\Resources\Zakazkas\ZakazkaResource;
 use App\Models\Obchod;
 use App\Support\Platformy;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
@@ -14,6 +16,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 
 class ObchodForm
 {
@@ -60,7 +63,16 @@ class ObchodForm
                     ->visible(fn (?Obchod $record) => $record !== null)
                     ->description('Bazar je interní – do peněžního deníku ani do oficiálních účetních dat se nic nezapisuje. Díly a náklady vkládej níže v „Investováno do zařízení“.')
                     ->schema([
-                        Toggle::make('prodano')->label('Prodáno')->live(),
+                        Placeholder::make('v_zakazce')
+                            ->label('Prodáno v rámci zakázky opravy')
+                            ->visible(fn (?Obchod $record) => (bool) $record?->zakazka_id)
+                            ->content(fn (?Obchod $record) => $record?->zakazka
+                                ? new HtmlString('<a href="'.e(ZakazkaResource::getUrl('edit', ['record' => $record->zakazka]))
+                                    .'" style="color:#d6a73e;text-decoration:underline">'.e($record->zakazka->cislo).'</a> – platí se společně se zakázkou (příjem je v zakázce). Cenu měň v položkách zakázky, zrušení = smazat položku v zakázce.')
+                                : '—')
+                            ->columnSpanFull(),
+                        Toggle::make('prodano')->label('Prodáno')->live()
+                            ->disabled(fn (?Obchod $record) => (bool) $record?->zakazka_id),
                         TextInput::make('prodejni_cena')->label('Prodejní cena')->numeric()->suffix('Kč')
                             ->required(fn (Get $get) => (bool) $get('prodano'))
                             ->visible(fn (Get $get) => (bool) $get('prodano')),
@@ -73,7 +85,7 @@ class ObchodForm
                         Radio::make('prodej_platba')->label('Platba za prodej')
                             ->options(['hotove' => 'Hotově', 'qr_na_miste' => 'QR na místě', 'ucet' => 'Převodem na dálku'])
                             ->default('ucet')->inline()
-                            ->visible(fn (Get $get) => (bool) $get('prodano')),
+                            ->visible(fn (Get $get, ?Obchod $record) => (bool) $get('prodano') && ! $record?->zakazka_id),
                         Toggle::make('prodej_na_dalku')->label('Prodej na dálku (odesláno poštou)')
                             ->helperText('Na doklad se přidá poučení o právu odstoupit do 14 dnů.')
                             ->visible(fn (Get $get) => (bool) $get('prodano')),
@@ -113,7 +125,7 @@ class ObchodForm
                             ->visible(fn (Get $get) => $get('typ') === 'vykup'),
 
                         // osobně
-                        \Filament\Forms\Components\DatePicker::make('protistrana_narozeni')->label('Datum narození')->native(false)
+                        DatePicker::make('protistrana_narozeni')->label('Datum narození')->native(false)
                             ->visible(fn (Get $get) => $get('typ') === 'vykup' && $get('vykup_zpusob') !== 'na_dalku'),
                         TextInput::make('protistrana_doklad')->label('Číslo občanského průkazu')
                             ->visible(fn (Get $get) => $get('typ') === 'vykup' && $get('vykup_zpusob') !== 'na_dalku'),
@@ -126,7 +138,7 @@ class ObchodForm
                             ->visible(fn (Get $get) => $get('typ') === 'vykup' && $get('vykup_zpusob') === 'na_dalku'),
                         TextInput::make('protistrana_ucet')->label('Účet prodávajícího (kam jsem platil)')
                             ->visible(fn (Get $get) => $get('typ') === 'vykup' && $get('vykup_zpusob') === 'na_dalku'),
-                        \Filament\Forms\Components\FileUpload::make('dukazy')->label('Důkazy: screenshot inzerátu, konverzace, potvrzení platby')
+                        FileUpload::make('dukazy')->label('Důkazy: screenshot inzerátu, konverzace, potvrzení platby')
                             ->multiple()->panelLayout('grid')->columnSpan(2)
                             ->acceptedFileTypes(['image/*', 'application/pdf'])
                             ->disk('public')->directory('bazar-doklady')->visibility('public')

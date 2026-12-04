@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Support\Cisla;
+use App\Support\Platformy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Obchod extends Model
 {
@@ -26,7 +28,7 @@ class Obchod extends Model
     ];
 
     /** Jednotný číselník platforem – viz App\Support\Platformy. */
-    public const KATEGORIE = \App\Support\Platformy::HODNOTY;
+    public const KATEGORIE = Platformy::HODNOTY;
 
     public const ZPUSOBY_UHRADY = ['hotove' => 'Hotově', 'ucet' => 'Na účet'];
 
@@ -73,13 +75,13 @@ class Obchod extends Model
     public function tiskUrl(array $query = []): string
     {
         return route('tisk.obchod', array_merge(
-            ['obchod' => $this, 'soubor' => (($query['typ'] ?? null) === 'prodej' ? 'Doklad-o-prodeji-' : 'Doklad-o-vykupu-') . $this->cislo . '.pdf'],
+            ['obchod' => $this, 'soubor' => (($query['typ'] ?? null) === 'prodej' ? 'Doklad-o-prodeji-' : 'Doklad-o-vykupu-').$this->cislo.'.pdf'],
             $query,
         ));
     }
 
     /** Zařízení vedené na zápůjčním skladu (náhradní zařízení pro zákazníky). */
-    public function zapujcniZarizeni(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function zapujcniZarizeni(): HasOne
     {
         return $this->hasOne(ZapujcniZarizeni::class, 'obchod_id');
     }
@@ -87,6 +89,58 @@ class Obchod extends Model
     public function jeNaZapujcnimSkladu(): bool
     {
         return ! $this->prodano && $this->zapujcniZarizeni()->where('aktivni', true)->exists();
+    }
+
+    /** Zakázka opravy, v rámci které se kus prodal (platí se společně s ní). */
+    public function zakazka(): BelongsTo
+    {
+        return $this->belongsTo(Zakazka::class, 'zakazka_id');
+    }
+
+    /** Prodáno v rámci zakázky – příjem je v zakázce, bazar ho do deníku nezapisuje (jinak by byl dvakrát). */
+    public function prodanoVZakazce(): bool
+    {
+        return $this->prodano && $this->zakazka_id !== null;
+    }
+
+    /** Prodá kus v rámci zakázky: přidá ho jako položku zakázky (cena se platí s opravou) a označí jako prodaný. */
+    public function prodatDoZakazky(Zakazka $zakazka, float $cena, int $zarukaMesice = 12): ZakazkaPolozka
+    {
+        $this->update([
+            'prodano' => true,
+            'prodejni_cena' => $cena,
+            'prodej_datum' => now()->toDateString(),
+            'prodej_komu' => $zakazka->zakaznik?->nazev,
+            'prodej_kontakt' => $zakazka->zakaznik?->telefon,
+            'prodej_zaruka_mesice' => $zarukaMesice,
+            'prodej_platba' => null,
+            'zakazka_id' => $zakazka->id,
+            'vyrizeno' => true,
+        ]);
+
+        return $zakazka->polozky()->create([
+            'typ' => 'material',
+            'uctovat' => true,
+            'obchod_id' => $this->id,
+            'nazev' => $this->nazev.($this->seriove_cislo ? ' (SN '.$this->seriove_cislo.')' : '')
+                .' – použité zboží z bazaru, odpovědnost za vady '.$zarukaMesice.' měs.',
+            'mnozstvi' => 1,
+            'cena_ks' => $cena,
+            'naklad_interni' => $this->naklady_celkem,
+        ]);
+    }
+
+    /** Zruší prodej v rámci zakázky (položka zakázky smazána) – kus je zase k prodeji. */
+    public function zrusitProdejVZakazce(): void
+    {
+        $this->update([
+            'prodano' => false,
+            'prodejni_cena' => null,
+            'prodej_datum' => null,
+            'prodej_komu' => null,
+            'prodej_kontakt' => null,
+            'zakazka_id' => null,
+        ]);
     }
 
     public function skladPolozka(): BelongsTo
@@ -170,7 +224,7 @@ class Obchod extends Model
         PenezniDenik::create([
             'datum' => $this->datum?->toDateString() ?? now()->toDateString(),
             'typ' => 'vydej',
-            'popis' => 'Bazar – výkup ' . $this->cislo . ($this->nazev ? ' – ' . $this->nazev : ''),
+            'popis' => 'Bazar – výkup '.$this->cislo.($this->nazev ? ' – '.$this->nazev : ''),
             'castka' => (float) $this->cena,
             'kategorie' => 'Bazar',
             'zpusob' => $this->zpusob_uhrady,
@@ -192,7 +246,7 @@ class Obchod extends Model
      */
     public function zapisProdejDoDeniku(): bool
     {
-        if (! $this->prodano || (float) $this->prodejni_cena <= 0) {
+        if (! $this->prodano || (float) $this->prodejni_cena <= 0 || $this->prodanoVZakazce()) {
             return false;
         }
 
@@ -204,8 +258,8 @@ class Obchod extends Model
         PenezniDenik::create([
             'datum' => $this->prodej_datum?->toDateString() ?? now()->toDateString(),
             'typ' => 'prijem',
-            'popis' => 'Bazar – prodej ' . $this->cislo . ($this->nazev ? ' – ' . $this->nazev : '')
-                . ($this->prodej_komu ? ' (' . $this->prodej_komu . ')' : ''),
+            'popis' => 'Bazar – prodej '.$this->cislo.($this->nazev ? ' – '.$this->nazev : '')
+                .($this->prodej_komu ? ' ('.$this->prodej_komu.')' : ''),
             'castka' => (float) $this->prodejni_cena,
             'kategorie' => 'Bazar',
             'zdroj' => 'obchod',
@@ -220,11 +274,11 @@ class Obchod extends Model
     {
         $klic = ['zdroj' => 'obchod', 'zdroj_id' => $this->id, 'typ' => 'prijem'];
 
-        if ($this->prodano && (float) $this->prodejni_cena > 0) {
+        if ($this->prodano && (float) $this->prodejni_cena > 0 && ! $this->prodanoVZakazce()) {
             PenezniDenik::updateOrCreate($klic, [
                 'datum' => $this->prodej_datum?->toDateString() ?? now()->toDateString(),
-                'popis' => 'Bazar – prodej ' . $this->cislo . ($this->nazev ? ' – ' . $this->nazev : '')
-                    . ($this->prodej_komu ? ' (' . $this->prodej_komu . ')' : ''),
+                'popis' => 'Bazar – prodej '.$this->cislo.($this->nazev ? ' – '.$this->nazev : '')
+                    .($this->prodej_komu ? ' ('.$this->prodej_komu.')' : ''),
                 'castka' => (float) $this->prodejni_cena,
                 'kategorie' => 'Bazar',
                 'zpusob' => $this->prodej_platba === 'hotove' ? 'hotove' : 'ucet',

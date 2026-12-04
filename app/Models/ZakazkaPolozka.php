@@ -40,7 +40,21 @@ class ZakazkaPolozka extends Model
             }
         });
 
-        static::saved(fn (ZakazkaPolozka $p) => $p->zakazka?->prepocti());
+        static::saved(function (ZakazkaPolozka $p) {
+            $p->zakazka?->prepocti();
+
+            // změna ceny bazarového kusu v zakázce → stejná prodejní cena v bazaru
+            if ($p->obchod_id && $p->wasChanged('cena_celkem') && ($o = Obchod::find($p->obchod_id))) {
+                $o->update(['prodejni_cena' => $p->cena_celkem]);
+            }
+        });
+
+        // smazání bazarového kusu ze zakázky → kus je v bazaru zase k prodeji
+        static::deleted(function (ZakazkaPolozka $p) {
+            if ($p->obchod_id && ($o = Obchod::find($p->obchod_id)) && (int) $o->zakazka_id === (int) $p->zakazka_id) {
+                $o->zrusitProdejVZakazce();
+            }
+        });
 
         // Smazání řádku materiálu vrátí kusy zpět na sklad.
         static::deleting(function (ZakazkaPolozka $p) {
@@ -58,6 +72,11 @@ class ZakazkaPolozka extends Model
     public function zakazka(): BelongsTo
     {
         return $this->belongsTo(Zakazka::class, 'zakazka_id');
+    }
+
+    public function obchod(): BelongsTo
+    {
+        return $this->belongsTo(Obchod::class, 'obchod_id');
     }
 
     public function skladPolozka(): BelongsTo

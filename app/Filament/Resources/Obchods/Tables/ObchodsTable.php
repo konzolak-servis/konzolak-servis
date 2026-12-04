@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\Obchods\Tables;
 
+use App\Filament\Resources\ZapujcniZarizenis\ZapujcniZarizeniResource;
 use App\Models\Obchod;
+use App\Models\ZapujcniZarizeni;
 use App\Support\Platformy;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -10,12 +12,16 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Str;
 
 class ObchodsTable
 {
@@ -30,16 +36,18 @@ class ObchodsTable
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('nazev')->label('Zařízení')->searchable(['nazev', 'seriove_cislo'])->wrap()->weight('medium')
                     ->extraHeaderAttributes(['style' => 'min-width:14rem'])
-                    ->description(fn (Obchod $r) => $r->seriove_cislo ? 'SN ' . $r->seriove_cislo : null),
+                    ->description(fn (Obchod $r) => $r->seriove_cislo ? 'SN '.$r->seriove_cislo : null),
                 TextColumn::make('kategorie')->label('Platforma')->badge()
                     ->formatStateUsing(fn ($state) => Platformy::label($state))->toggleable(),
                 TextColumn::make('cena')->label('Nákup')->money('CZK', decimalPlaces: 0)->sortable()
                     ->extraAttributes(['style' => 'white-space:nowrap'])
                     ->description(fn (Obchod $r) => $r->naklady_dilu > 0
-                        ? '+ díly ' . number_format($r->naklady_dilu, 0, ',', ' ') . ' Kč' : null),
+                        ? '+ díly '.number_format($r->naklady_dilu, 0, ',', ' ').' Kč' : null),
                 TextColumn::make('prodejni_cena')->label('Prodej')->money('CZK', decimalPlaces: 0)->placeholder('—')->sortable()
                     ->extraAttributes(['style' => 'white-space:nowrap'])
-                    ->description(fn (Obchod $r) => $r->prodano && $r->prodej_datum ? $r->prodej_datum->format('d.m.Y') : null),
+                    ->description(fn (Obchod $r) => $r->prodano && $r->prodej_datum
+                        ? $r->prodej_datum->format('d.m.Y').($r->zakazka_id ? ' · v zakázce '.$r->zakazka?->cislo : '')
+                        : null),
                 TextColumn::make('zisk')->label('Zisk')
                     ->state(fn (Obchod $r) => $r->zisk)
                     ->money('CZK', decimalPlaces: 0)->placeholder('—')
@@ -53,58 +61,58 @@ class ObchodsTable
                     ->description(function (Obchod $record) {
                         $p = $record->jeNaZapujcnimSkladu() ? $record->zapujcniZarizeni?->aktualniPolozka() : null;
 
-                        return $p ? 'zapůjčeno: ' . ($p->zapujcka->zakaznik?->nazev ?? $p->zapujcka->cislo) : null;
+                        return $p ? 'zapůjčeno: '.($p->zapujcka->zakaznik?->nazev ?? $p->zapujcka->cislo) : null;
                     }),
             ])
             ->filters([
                 TernaryFilter::make('prodano')->label('Stav')
                     ->placeholder('Vše')->trueLabel('Prodané')->falseLabel('Skladem'),
                 SelectFilter::make('kategorie')->label('Platforma')->options(Platformy::HODNOTY),
-                \Filament\Tables\Filters\Filter::make('zapujcni')->label('Na zápůjčním skladu')->toggle()
+                Filter::make('zapujcni')->label('Na zápůjčním skladu')->toggle()
                     ->query(fn ($query) => $query->where('prodano', false)
                         ->whereHas('zapujcniZarizeni', fn ($z) => $z->where('aktivni', true))),
             ])
             ->defaultSort('datum', 'desc')
             ->recordActions([
                 ActionGroup::make([
-                Action::make('na_zapujcni_sklad')
-                    ->label('Na zápůjční sklad')
-                    ->icon('heroicon-o-arrows-right-left')
-                    ->color('info')
-                    ->visible(fn (Obchod $record) => ! $record->prodano && ! $record->jeNaZapujcnimSkladu())
-                    ->requiresConfirmation()
-                    ->modalDescription('Zařízení se přidá do seznamu „Zařízení k zápůjčce" (hodnota = nákup + díly). V bazaru zůstane, jen bude vedené jako na zápůjčním skladu.')
-                    ->action(function (Obchod $record) {
-                        $d = \App\Models\ZapujcniZarizeni::updateOrCreate(
-                            ['obchod_id' => $record->id],
-                            [
-                                'nazev' => $record->nazev,
-                                'seriove_cislo' => $record->seriove_cislo,
-                                'stav_popis' => $record->stav_popis ? \Illuminate\Support\Str::limit($record->stav_popis, 250, '') : null,
-                                'hodnota' => $record->naklady_celkem ?: $record->cena,
-                                'aktivni' => true,
-                            ],
-                        );
-                        Notification::make()->success()->title('Přesunuto na zápůjční sklad')
-                            ->body('Doplň v seznamu zařízení k zápůjčce příslušenství a doporučenou kauci.')
-                            ->actions([Action::make('otevrit')->label('Otevřít')->button()
-                                ->url(\App\Filament\Resources\ZapujcniZarizenis\ZapujcniZarizeniResource::getUrl('edit', ['record' => $d]))])
-                            ->send();
-                    }),
-                Action::make('ze_zapujcniho_skladu')
-                    ->label('Vrátit do prodeje')
-                    ->icon('heroicon-o-arrow-uturn-left')
-                    ->color('gray')
-                    ->visible(fn (Obchod $record) => $record->jeNaZapujcnimSkladu())
-                    ->requiresConfirmation()
-                    ->modalDescription('Zařízení se přestane nabízet k zápůjčce a v bazaru bude znovu „Skladem".')
-                    ->action(function (Obchod $record) {
-                        try {
-                            $record->zapujcniZarizeni?->prevestZpet();
-                        } catch (\RuntimeException $e) {
-                            Notification::make()->warning()->title($e->getMessage())->send();
-                        }
-                    }),
+                    Action::make('na_zapujcni_sklad')
+                        ->label('Na zápůjční sklad')
+                        ->icon('heroicon-o-arrows-right-left')
+                        ->color('info')
+                        ->visible(fn (Obchod $record) => ! $record->prodano && ! $record->jeNaZapujcnimSkladu())
+                        ->requiresConfirmation()
+                        ->modalDescription('Zařízení se přidá do seznamu „Zařízení k zápůjčce" (hodnota = nákup + díly). V bazaru zůstane, jen bude vedené jako na zápůjčním skladu.')
+                        ->action(function (Obchod $record) {
+                            $d = ZapujcniZarizeni::updateOrCreate(
+                                ['obchod_id' => $record->id],
+                                [
+                                    'nazev' => $record->nazev,
+                                    'seriove_cislo' => $record->seriove_cislo,
+                                    'stav_popis' => $record->stav_popis ? Str::limit($record->stav_popis, 250, '') : null,
+                                    'hodnota' => $record->naklady_celkem ?: $record->cena,
+                                    'aktivni' => true,
+                                ],
+                            );
+                            Notification::make()->success()->title('Přesunuto na zápůjční sklad')
+                                ->body('Doplň v seznamu zařízení k zápůjčce příslušenství a doporučenou kauci.')
+                                ->actions([Action::make('otevrit')->label('Otevřít')->button()
+                                    ->url(ZapujcniZarizeniResource::getUrl('edit', ['record' => $d]))])
+                                ->send();
+                        }),
+                    Action::make('ze_zapujcniho_skladu')
+                        ->label('Vrátit do prodeje')
+                        ->icon('heroicon-o-arrow-uturn-left')
+                        ->color('gray')
+                        ->visible(fn (Obchod $record) => $record->jeNaZapujcnimSkladu())
+                        ->requiresConfirmation()
+                        ->modalDescription('Zařízení se přestane nabízet k zápůjčce a v bazaru bude znovu „Skladem".')
+                        ->action(function (Obchod $record) {
+                            try {
+                                $record->zapujcniZarizeni?->prevestZpet();
+                            } catch (\RuntimeException $e) {
+                                Notification::make()->warning()->title($e->getMessage())->send();
+                            }
+                        }),
                 ])->label('Zápůjční sklad')->icon('heroicon-o-arrows-right-left')->color('info')->tooltip('Zápůjční sklad'),
                 Action::make('prodat')
                     ->label('Prodat')
@@ -117,13 +125,13 @@ class ObchodsTable
                         DatePicker::make('prodej_datum')->label('Datum prodeje')->default(now())->native(false)->required(),
                         TextInput::make('prodej_komu')->label('Komu (nepovinné)'),
                         TextInput::make('prodej_kontakt')->label('Kontakt (nepovinné)'),
-                        \Filament\Forms\Components\Radio::make('prodej_platba')->label('Platba')
+                        Radio::make('prodej_platba')->label('Platba')
                             ->options(['hotove' => 'Hotově', 'qr_na_miste' => 'QR / převod u mě na místě', 'ucet' => 'Převodem na dálku'])
                             ->default('ucet')->required()
                             ->helperText('Hotově a QR na místě se odešle do EET, převod na dálku ne.'),
-                        \Filament\Forms\Components\Toggle::make('prodej_na_dalku')->label('Prodej na dálku (posílám poštou)')
+                        Toggle::make('prodej_na_dalku')->label('Prodej na dálku (posílám poštou)')
                             ->helperText('Doklad bude obsahovat poučení o právu odstoupit do 14 dnů.'),
-                        \Filament\Forms\Components\Radio::make('prodej_zaruka_mesice')->label('Odpovědnost za vady')
+                        Radio::make('prodej_zaruka_mesice')->label('Odpovědnost za vady')
                             ->options([12 => '12 měsíců (použité zboží)', 24 => '24 měsíců'])->default(12)->inline(),
                     ])
                     ->modalDescription(fn (Obchod $record) => 'Investováno celkem: '.number_format($record->naklady_celkem, 0, ',', ' ').' Kč (nákup '.number_format((float) $record->cena, 0, ',', ' ').' + díly '.number_format($record->naklady_dilu, 0, ',', ' ').'). Prodejní cena se zapíše jako příjem do peněžního deníku (kategorie „Bazar").')
