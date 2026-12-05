@@ -193,6 +193,8 @@ class Zakazka extends Model
 
         // Hotovo / Vydáno = zakázka je vyřízená: doplň datum vyřízení (od něj se počítá záruka a datum příjmu)
         static::saving(function (Zakazka $z) {
+            $z->cena_dopravy ??= 0; // prázdné pole ve formuláři – sloupec nesmí být NULL
+
             if (in_array($z->stav, self::STAVY_HOTOVO, true) && ! $z->datum_vyrizeni) {
                 $z->datum_vyrizeni = now()->toDateString();
             }

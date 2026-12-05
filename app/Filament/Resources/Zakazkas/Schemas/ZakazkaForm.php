@@ -410,6 +410,8 @@ class ZakazkaForm
                             ->visible(fn (Get $get) => $get('zpusob_vydani') === 'odeslani'),
                         TextInput::make('cena_dopravy')->label('Cena dopravy / dobírky')
                             ->numeric()->default(0)->suffix('Kč')
+                            // prázdné pole = 0 (sloupec nesmí být NULL – jinak uložení zakázky spadne)
+                            ->dehydrateStateUsing(fn ($state) => filled($state) ? $state : 0)
                             ->helperText('Připočte se k částce k úhradě zákazníka. 0 = zákazníkovi nic neúčtovat.')
                             ->hintAction(
                                 PoleAkce::make('naucotovat_postovne')
