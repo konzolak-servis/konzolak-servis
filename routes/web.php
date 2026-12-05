@@ -2,9 +2,11 @@
 
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\PostaController;
+use App\Http\Controllers\PushController;
 use App\Http\Controllers\TiskController;
 use App\Http\Controllers\VerejnyController;
 use App\Http\Controllers\Web\CenikController;
+use App\Http\Controllers\Web\ChatController;
 use App\Http\Controllers\Web\KontrolaController;
 use App\Http\Controllers\Web\OpravyController;
 use App\Http\Controllers\Web\PoptavkaController;
@@ -12,6 +14,8 @@ use App\Http\Controllers\Web\WebController;
 use App\Http\Controllers\WebAuthn\WebAuthnLoginController;
 use App\Http\Controllers\WebAuthn\WebAuthnRegisterController;
 use App\Http\Controllers\ZalohaController;
+use App\Models\Zakazka;
+use App\Support\QrPlatba;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -55,7 +59,7 @@ Route::name('web.')->group(function () {
     Route::get('/caste-dotazy', [WebController::class, 'faq'])->name('faq');
     Route::get('/kontakt', [WebController::class, 'kontakt'])->name('kontakt');
     Route::post('/kontakt', [PoptavkaController::class, 'odeslat'])->name('poptavka');
-    Route::post('/chat', [\App\Http\Controllers\Web\ChatController::class, 'zprava'])->name('chat');
+    Route::post('/chat', [ChatController::class, 'zprava'])->name('chat');
 
     Route::get('/kontrola-zakazky', [KontrolaController::class, 'form'])->name('kontrola');
     Route::post('/kontrola-zakazky', [KontrolaController::class, 'najdi'])->name('kontrola.najdi');
@@ -101,6 +105,7 @@ Route::middleware(['web', 'auth'])->group(function () {
         Route::get('prodej-dilu/{prodej}/{soubor?}', [TiskController::class, 'prodejDilu'])->name('prodej-dilu');
         Route::get('faktura/{faktura}/{soubor?}', [TiskController::class, 'faktura'])->name('faktura');
         Route::get('nabidka/{nabidka}/{soubor?}', [TiskController::class, 'nabidka'])->name('nabidka');
+        Route::get('bazar-stitek-png/{obchod}/{soubor?}', [TiskController::class, 'bazarStitekPng'])->name('bazar.stitek-png');
         Route::get('obchod/{obchod}/{soubor?}', [TiskController::class, 'obchod'])->name('obchod');
 
         // náhledy z rozpracovaného formuláře (data se předávají přes session)
@@ -119,13 +124,13 @@ Route::middleware(['web', 'auth'])->group(function () {
 
     Route::get('posta/priloha/{zprava}/{index}', [PostaController::class, 'priloha'])->name('posta.priloha');
 
-    Route::post('push/subscribe', [\App\Http\Controllers\PushController::class, 'subscribe'])->name('push.subscribe');
-    Route::post('push/unsubscribe', [\App\Http\Controllers\PushController::class, 'unsubscribe'])->name('push.unsubscribe');
+    Route::post('push/subscribe', [PushController::class, 'subscribe'])->name('push.subscribe');
+    Route::post('push/unsubscribe', [PushController::class, 'unsubscribe'])->name('push.unsubscribe');
 
     // Naskenovaný QR ze štítku/dokladu (stejný token jako veřejná stránka stavu) →
     // rovnou na zakázku v systému, místo na veřejnou stránku pro zákazníka.
-    Route::get('stitek/{zakazka}/{token}', function (\App\Models\Zakazka $zakazka, string $token) {
-        abort_unless(hash_equals(\App\Support\QrPlatba::token('stav', $zakazka->id), $token), 404);
+    Route::get('stitek/{zakazka}/{token}', function (Zakazka $zakazka, string $token) {
+        abort_unless(hash_equals(QrPlatba::token('stav', $zakazka->id), $token), 404);
 
         return redirect()->route('filament.admin.resources.zakazkas.edit', $zakazka);
     })->name('stitek.otevrit');

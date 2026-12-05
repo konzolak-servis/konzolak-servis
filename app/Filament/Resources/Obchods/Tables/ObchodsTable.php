@@ -6,8 +6,10 @@ use App\Filament\Resources\ZapujcniZarizenis\ZapujcniZarizeniResource;
 use App\Models\Obchod;
 use App\Models\ZapujcniZarizeni;
 use App\Support\Platformy;
+use App\Support\Tisk;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -21,6 +23,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
 class ObchodsTable
@@ -161,6 +164,10 @@ class ObchodsTable
                     }),
                 ActionGroup::make([
                     EditAction::make(),
+                    Action::make('stitek')
+                        ->label('Stáhnout štítek')
+                        ->icon('heroicon-o-qr-code')
+                        ->action(fn (Obchod $record, $livewire) => $livewire->js(Tisk::jsStahnout([$record->stitekPngUrl()]))),
                     Action::make('doklad_vykup')
                         ->label('Doklad o výkupu (PDF)')
                         ->icon('heroicon-o-document-text')
@@ -176,6 +183,12 @@ class ObchodsTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    BulkAction::make('stitky')
+                        ->label('Stáhnout štítky vybraných')
+                        ->icon('heroicon-o-qr-code')
+                        ->deselectRecordsAfterCompletion()
+                        ->action(fn (Collection $records, $livewire) => $livewire->js(Tisk::jsStahnout(
+                            $records->map(fn (Obchod $o) => $o->stitekPngUrl())->values()->all()))),
                     DeleteBulkAction::make(),
                 ]),
             ]);

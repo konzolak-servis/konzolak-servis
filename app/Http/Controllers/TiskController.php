@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Resources\Obchods\ObchodResource;
 use App\Filament\Resources\ZapujcniZarizenis\ZapujcniZarizeniResource;
 use App\Models\Faktura;
 use App\Models\Firma;
@@ -100,6 +101,19 @@ class TiskController extends Controller
     {
         return $this->pngZPdf($this->zapujcniStitek($zarizeni)->getContent(),
             'Stitek-zapujcka-'.Str::slug($zarizeni->nazev).'-'.$zarizeni->id.'.png');
+    }
+
+    /** Štítek 50 × 30 mm na kus z bazaru (číslo, název, SN, cena, QR na kus v administraci) jako PNG. */
+    public function bazarStitekPng(Obchod $obchod): Response
+    {
+        $pdf = Tisk::pdf('pdf.stitek-bazar', [
+            'kusy' => collect([[
+                'o' => $obchod,
+                'qr' => Qr::sLogemDataUri(ObchodResource::getUrl('edit', ['record' => $obchod])),
+            ]]),
+        ], 'Stitek-bazar-'.$obchod->cislo, 'stitek');
+
+        return $this->pngZPdf($pdf->getContent(), 'Stitek-bazar-'.Str::slug($obchod->cislo.'-'.$obchod->nazev).'.png');
     }
 
     /** PDF (1 strana) → PNG 600 DPI ke stažení přes Ghostscript. */

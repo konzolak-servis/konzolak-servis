@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 class Obchod extends Model
 {
@@ -78,6 +79,15 @@ class Obchod extends Model
             ['obchod' => $this, 'soubor' => (($query['typ'] ?? null) === 'prodej' ? 'Doklad-o-prodeji-' : 'Doklad-o-vykupu-').$this->cislo.'.pdf'],
             $query,
         ));
+    }
+
+    /** URL štítku 50 × 30 mm (PNG ke stažení) – název souboru nese číslo a název kusu, aby se nepřepisovaly. */
+    public function stitekPngUrl(): string
+    {
+        return route('tisk.bazar.stitek-png', [
+            'obchod' => $this,
+            'soubor' => 'Stitek-bazar-'.Str::slug($this->cislo.'-'.$this->nazev).'.png',
+        ]);
     }
 
     /** Zařízení vedené na zápůjčním skladu (náhradní zařízení pro zákazníky). */

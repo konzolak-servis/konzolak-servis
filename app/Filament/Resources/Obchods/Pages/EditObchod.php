@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Obchods\Pages;
 
 use App\Filament\Resources\Obchods\ObchodResource;
+use App\Support\Tisk;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
@@ -14,6 +15,11 @@ class EditObchod extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('stitek')
+                ->label('Stáhnout štítek')
+                ->icon('heroicon-o-qr-code')
+                ->color('gray')
+                ->action(fn () => $this->js(Tisk::jsStahnout([$this->record->stitekPngUrl()]))),
             Action::make('doklad_vykup')
                 ->label('Doklad o výkupu (PDF)')
                 ->icon('heroicon-o-document-text')
