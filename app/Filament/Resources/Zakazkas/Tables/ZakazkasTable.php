@@ -26,7 +26,7 @@ class ZakazkasTable
                 TextColumn::make('zakaznik.jmeno')
                     ->label('Zákazník')
                     ->getStateUsing(fn ($record) => $record->zakaznik?->nazev)
-                    ->searchable(['zakaznici.jmeno', 'zakaznici.firma_nazev']),
+                    ->searchable(['jmeno', 'firma_nazev']),
                 TextColumn::make('zarizeni.oznaceni')->label('Zařízení')->state(fn ($record) => $record->zarizeniText())->searchable()->toggleable(),
                 TextColumn::make('stav')
                     ->label('Stav')

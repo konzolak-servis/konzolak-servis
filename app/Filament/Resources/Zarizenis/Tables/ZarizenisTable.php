@@ -19,7 +19,7 @@ class ZarizenisTable
                 TextColumn::make('zakaznik.jmeno')
                     ->label('Zákazník')
                     ->getStateUsing(fn ($record) => $record->zakaznik?->nazev)
-                    ->searchable(['zakaznici.jmeno', 'zakaznici.firma_nazev'])
+                    ->searchable(['jmeno', 'firma_nazev'])
                     ->url(fn ($record) => $record->zakaznik
                         ? \App\Filament\Resources\Zakazniks\ZakaznikResource::getUrl('edit', ['record' => $record->zakaznik_id])
                         : null),

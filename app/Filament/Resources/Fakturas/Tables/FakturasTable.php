@@ -20,7 +20,7 @@ class FakturasTable
                 TextColumn::make('cislo')->label('Číslo')->searchable()->sortable(),
                 TextColumn::make('zakaznik.jmeno')->label('Zákazník')
                     ->getStateUsing(fn ($record) => $record->zakaznik?->nazev)
-                    ->searchable(['zakaznici.jmeno', 'zakaznici.firma_nazev']),
+                    ->searchable(['jmeno', 'firma_nazev']),
                 TextColumn::make('datum_vystaveni')->label('Vystaveno')->date('d.m.Y')->sortable(),
                 TextColumn::make('datum_splatnosti')->label('Splatnost')->date('d.m.Y')->sortable(),
                 TextColumn::make('celkem')->label('Celkem')->money('CZK')->sortable(),

@@ -20,7 +20,7 @@ class NabidkasTable
                 TextColumn::make('cislo')->label('Číslo')->searchable()->sortable(),
                 TextColumn::make('zakaznik.jmeno')->label('Zákazník')
                     ->getStateUsing(fn ($record) => $record->zakaznik?->nazev)
-                    ->searchable(['zakaznici.jmeno', 'zakaznici.firma_nazev']),
+                    ->searchable(['jmeno', 'firma_nazev']),
                 TextColumn::make('datum')->label('Datum')->date('d.m.Y')->sortable(),
                 TextColumn::make('platnost_do')->label('Platnost do')->date('d.m.Y')->sortable(),
                 TextColumn::make('celkem')->label('Celkem')->money('CZK')->sortable(),

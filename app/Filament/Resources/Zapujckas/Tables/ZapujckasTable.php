@@ -19,7 +19,7 @@ class ZapujckasTable
                 TextColumn::make('cislo')->label('Číslo')->searchable()->sortable(),
                 TextColumn::make('zakaznik.jmeno')->label('Zákazník')
                     ->getStateUsing(fn ($record) => $record->zakaznik?->nazev)
-                    ->searchable(['zakaznici.jmeno', 'zakaznici.firma_nazev']),
+                    ->searchable(['jmeno', 'firma_nazev']),
                 TextColumn::make('zarizeni')->label('Zařízení')->wrap()
                     ->getStateUsing(fn (Zapujcka $r) => $r->polozky->pluck('nazev')->implode(', ')),
                 TextColumn::make('datum_zapujceni')->label('Zapůjčeno')->date('d.m.Y')->sortable(),
