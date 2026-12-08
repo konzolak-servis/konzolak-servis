@@ -22,12 +22,15 @@ use App\Support\ZakazkaMailer;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\HtmlString;
 
 class EditZakazka extends EditRecord
 {
@@ -73,6 +76,23 @@ class EditZakazka extends EditRecord
             && $this->stavPredUlozenim !== 'vydano') {
             $this->oznamZakaznikovi();
         }
+    }
+
+    /** Odkazy mezi původní zakázkou a jejími odštěpenými částmi (vydání části zařízení dřív). */
+    public function getSubheading(): string|Htmlable|null
+    {
+        $odkaz = fn (Zakazka $z) => '<a href="'.e(ZakazkaResource::getUrl('edit', ['record' => $z])).'" style="color:#d6a73e;text-decoration:underline">'
+            .e($z->cislo).'</a> ('.e($z->stav_nazev).')';
+
+        $casti = [];
+        if ($this->record->rozdelenoZ) {
+            $casti[] = 'Odštěpeno ze zakázky '.$odkaz($this->record->rozdelenoZ);
+        }
+        if (($odstepene = $this->record->odstepene()->orderBy('id')->get())->isNotEmpty()) {
+            $casti[] = 'Část vydaná zvlášť: '.$odstepene->map($odkaz)->implode(', ');
+        }
+
+        return $casti ? new HtmlString(implode(' · ', $casti)) : null;
     }
 
     protected function getHeaderActions(): array
@@ -171,6 +191,53 @@ class EditZakazka extends EditRecord
                     $this->record->update(['stav' => 'hotovo']);
                     $this->fillForm();
                     Notification::make()->title('Zakázka znovu otevřena')->success()->send();
+                }),
+
+            // více zařízení, část je hotová dřív → odštěpit do samostatné zakázky (vlastní doklad, platba, vydání)
+            Action::make('vydat_cast')
+                ->label('Vydat část zakázky')
+                ->icon('heroicon-o-scissors')
+                ->color('gray')
+                ->visible(fn () => $this->record->maVicZarizeni() && $this->record->stav !== 'vydano')
+                ->modalHeading('Vydat část zakázky')
+                ->modalDescription('Vybraná zařízení se i se svými položkami přesunou do nové zakázky (např. '
+                    .$this->record->cislo.'-1) ve stavu „Hotovo" – tu pak uzavřeš, zaplatí se a vytiskne doklad jako u běžné zakázky. '
+                    .'Ostatní zařízení zůstanou v této zakázce pod stejným číslem (štítky platí dál). '
+                    .'Záloha, doprava a pevná sleva zůstávají v této zakázce. Společné (nepřiřazené) položky se nepřesouvají.')
+                ->schema([
+                    CheckboxList::make('zarizeni')
+                        ->label('Která zařízení vydáváš teď')
+                        ->options(function () {
+                            $ceny = $this->record->cenyPodleZarizeni();
+
+                            return $this->record->vsechnaZarizeni()->mapWithKeys(fn ($zar) => [
+                                $zar->id => ($zar->oznaceni ?: 'Zařízení #'.$zar->id)
+                                    .' – položky '.number_format($ceny[$zar->id] ?? 0, 0, ',', ' ').' Kč',
+                            ])->all();
+                        })
+                        ->helperText(fn () => ($spolecne = $this->record->cenyPodleZarizeni()[0] ?? 0) > 0
+                            ? 'Pozor: '.number_format($spolecne, 0, ',', ' ').' Kč je v položkách bez přiřazeného zařízení – zůstanou v této zakázce. Přiřaď je v Položkách ke zařízení, pokud se mají platit teď.'
+                            : null)
+                        ->required(),
+                ])
+                ->modalSubmitActionLabel('Vytvořit zakázku k vydání')
+                ->action(function (array $data) {
+                    $this->save(shouldRedirect: false, shouldSendSavedNotification: false);
+
+                    try {
+                        $nova = $this->record->odstepitZarizeni(array_map('intval', $data['zarizeni']));
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->warning()->title($e->getMessage())->send();
+
+                        return;
+                    }
+
+                    Notification::make()->success()->persistent()
+                        ->title('Vytvořena zakázka '.$nova->cislo)
+                        ->body('Cena '.number_format($nova->cenaPoSleve(), 0, ',', ' ').' Kč. Teď ji uzavři (platba) a vytiskni doklad.')
+                        ->send();
+
+                    $this->redirect(ZakazkaResource::getUrl('edit', ['record' => $nova]));
                 }),
 
             // uzavřít zakázku → nastaví „vydáno", zeptá se na způsob platby a zapíše příjem

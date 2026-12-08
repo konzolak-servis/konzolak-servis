@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Zakazka extends Model
@@ -316,6 +317,126 @@ class Zakazka extends Model
     public function reklamace(): HasMany
     {
         return $this->hasMany(Zakazka::class, 'reklamace_k_id');
+    }
+
+    /** Původní zakázka, ze které byla tato odštěpena (vydání části zařízení dřív). */
+    public function rozdelenoZ(): BelongsTo
+    {
+        return $this->belongsTo(Zakazka::class, 'rozdeleno_z_id');
+    }
+
+    /** Zakázky odštěpené z této (zařízení vydaná dřív než zbytek). */
+    public function odstepene(): HasMany
+    {
+        return $this->hasMany(Zakazka::class, 'rozdeleno_z_id');
+    }
+
+    /**
+     * Účtovaná cena položek podle zařízení (klíč = id zařízení, 0 = nepřiřazené).
+     *
+     * @return array<int, float>
+     */
+    public function cenyPodleZarizeni(): array
+    {
+        return $this->polozky()->where('uctovat', true)
+            ->selectRaw('COALESCE(zarizeni_id, 0) as zar, SUM(cena_celkem) as celkem')
+            ->groupBy('zar')->pluck('celkem', 'zar')
+            ->map(fn ($c) => (float) $c)->all();
+    }
+
+    /**
+     * Odštěpí vybraná zařízení (i s jejich položkami) do nové zakázky, aby šla vydat a zaplatit dřív.
+     * Nová zakázka má číslo původní + pořadí (SL-2026-0079-1), stav „Hotovo"; záloha, doprava
+     * a pevná sleva zůstávají v původní zakázce. Zbylá zařízení zůstávají pod původním číslem (štítky platí).
+     *
+     * @param  list<int>  $zarizeniIds
+     */
+    public function odstepitZarizeni(array $zarizeniIds): Zakazka
+    {
+        $vsechna = $this->vsechnaZarizeni();
+        $vybrana = $vsechna->filter(fn ($zar) => in_array($zar->id, array_map('intval', $zarizeniIds), true))->values();
+        $zbyla = $vsechna->reject(fn ($zar) => $vybrana->contains('id', $zar->id))->values();
+
+        if ($vybrana->isEmpty() || $zbyla->isEmpty()) {
+            throw new \RuntimeException('Vyber aspoň jedno zařízení k vydání a aspoň jedno musí v zakázce zůstat.');
+        }
+
+        return DB::transaction(function () use ($vybrana, $zbyla) {
+            $poradi = 1;
+            while (Zakazka::where('cislo', $this->cislo.'-'.$poradi)->exists()) {
+                $poradi++;
+            }
+
+            $text = fn ($zar) => [
+                'popis_zavady' => $zar->_zavada,
+                'pozadovane_reseni' => $zar->_pozadovane,
+                'navrh_reseni_prace' => $zar->_prace,
+            ];
+            $jeHlavni = fn ($zar) => (int) $zar->id === (int) $this->zarizeni_id;
+            $vice = $this->maVicZarizeni();
+            // texty hlavního zařízení jsou v polích zakázky, u dalších v pivotu
+            $textyZarizeni = fn ($zar) => $jeHlavni($zar)
+                ? ['popis_zavady' => $this->popis_zavady, 'pozadovane_reseni' => $this->pozadovane_reseni, 'navrh_reseni_prace' => $this->navrh_reseni_prace]
+                : ($vice ? $text($zar) : []);
+
+            $nova = $this->replicate(['cislo']);
+            $nova->fill(array_merge([
+                'cislo' => $this->cislo.'-'.$poradi,
+                'rozdeleno_z_id' => $this->id,
+                'zarizeni_id' => $vybrana->first()->id,
+                'stav' => in_array($this->stav, ['vydano', 'nerentabilni', 'storno'], true) ? $this->stav : 'hotovo',
+                'datum_vydani' => null,
+                'zaloha' => 0,
+                'zaloha_datum' => null,
+                'zaloha_v_prijmech' => false,
+                'cena_dopravy' => 0,
+                'postovne_naklad' => 0,
+                'dobirka' => false,
+                'zpusob_vydani' => 'osobne',
+                'odeslano_datum' => null,
+                'dopravce' => null,
+                'sledovaci_cislo' => null,
+                'sleva_pevna' => 0,
+                'cena_celkem' => 0,
+                'sken_dokladu' => null,
+                'predpokladana_cena' => null,
+            ], $textyZarizeni($vybrana->first())));
+            $nova->save();
+
+            foreach ($vybrana->slice(1) as $zar) {
+                $t = $textyZarizeni($zar);
+                $nova->dalsiZarizeni()->attach($zar->id, [
+                    'zavada' => $t['popis_zavady'] ?? null,
+                    'pozadovane' => $t['pozadovane_reseni'] ?? null,
+                    'prace' => $t['navrh_reseni_prace'] ?? null,
+                ]);
+            }
+
+            // původní zakázka: odebrat vydaná zařízení; když odešlo hlavní, hlavním se stane první zbylé
+            $this->dalsiZarizeni()->detach($vybrana->pluck('id')->all());
+            if ($vybrana->contains(fn ($zar) => $jeHlavni($zar))) {
+                $noveHlavni = $zbyla->first();
+                $this->fill(array_merge(['zarizeni_id' => $noveHlavni->id], $text($noveHlavni)));
+                $this->dalsiZarizeni()->detach($noveHlavni->id);
+            }
+            $this->save();
+
+            // položky vydaných zařízení přejdou do nové zakázky (bez událostí – sklad se nehýbe)
+            $ids = $vybrana->pluck('id')->all();
+            ZakazkaPolozka::where('zakazka_id', $this->id)->whereIn('zarizeni_id', $ids)->update(['zakazka_id' => $nova->id]);
+            Obchod::whereIn('id', ZakazkaPolozka::where('zakazka_id', $nova->id)->whereNotNull('obchod_id')->pluck('obchod_id'))
+                ->update(['zakazka_id' => $nova->id]);
+
+            // odešly všechny položky → původní cena už neplatí (jinak by prepocti nechal ruční cenu)
+            if (! $this->polozky()->exists() && ZakazkaPolozka::where('zakazka_id', $nova->id)->exists()) {
+                $this->cena_celkem = 0;
+                $this->saveQuietly();
+            }
+            $this->prepocti();
+            $nova->prepocti();
+
+            return $nova->fresh();
+        });
     }
 
     public function zakaznik(): BelongsTo

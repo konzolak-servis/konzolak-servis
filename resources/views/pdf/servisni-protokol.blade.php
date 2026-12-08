@@ -42,7 +42,7 @@
         </tr>
         @foreach ($radky as $p)
             <tr>
-                <td>{{ $p->nazev }}</td>
+                <td>{{ $p->nazev }}@if ($p->zarizeni_id && $z->maVicZarizeni() && $p->zarizeni)<br><span style="font-size:7pt;color:#666">{{ $p->zarizeni->oznaceni }}</span>@endif</td>
                 <td class="num">{{ rtrim(rtrim(number_format($p->mnozstvi, 3, ',', ' '), '0'), ',') }}</td>
                 <td class="num">{{ number_format($p->cena_ks, 0, ',', ' ') }} Kč</td>
                 <td class="num">{{ number_format($p->cena_celkem, 0, ',', ' ') }} Kč</td>

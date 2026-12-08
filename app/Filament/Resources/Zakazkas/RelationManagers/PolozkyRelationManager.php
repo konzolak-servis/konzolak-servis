@@ -21,6 +21,7 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\Summarizers\Summarizer;
 use Filament\Tables\Columns\TextColumn;
@@ -51,6 +52,7 @@ class PolozkyRelationManager extends RelationManager
                     ->label('Účtovat zákazníkovi')
                     ->default(true)
                     ->helperText('Vypni u dílu, jehož cena je už zahrnutá v ceně opravy, nebo který si nese zákazník sám.'),
+                $this->poleZarizeni()->columnSpanFull(),
                 TextInput::make('nazev')->label('Název')->required()->maxLength(255)->columnSpanFull(),
                 TextInput::make('mnozstvi')->label('Množství')->numeric()->default(1)->required(),
                 TextInput::make('cena_ks')->label('Cena / ks (účtovaná zákazníkovi)')->numeric()->default(0)->required()->suffix('Kč'),
@@ -71,6 +73,10 @@ class PolozkyRelationManager extends RelationManager
                     ->formatStateUsing(fn ($state, $record) => $record->obchod_id ? 'Bazar' : ($state === 'material' ? 'Materiál' : 'Práce'))
                     ->color(fn ($state, $record) => $record->obchod_id ? 'success' : ($state === 'material' ? 'warning' : 'info')),
                 TextColumn::make('nazev')->label('Název')->wrap(),
+                SelectColumn::make('zarizeni_id')->label('Zařízení')
+                    ->options(fn () => $this->zarizeniVolby())
+                    ->placeholder('společné')
+                    ->visible(fn () => $this->viceZarizeni()),
                 TextColumn::make('mnozstvi')->label('Množ.')->numeric(),
                 TextColumn::make('cena_ks')->label('Cena/ks')->money('CZK'),
                 TextColumn::make('naklad_interni')->label('Náklad/ks')->money('CZK')
@@ -90,6 +96,19 @@ class PolozkyRelationManager extends RelationManager
                             ->label(fn () => $this->slevaCastka() > 0 ? 'Účtováno celkem (před slevou)' : 'Účtováno celkem')
                             ->query(fn ($query) => $query->where('uctovat', true))
                             ->money('CZK'),
+                        Summarizer::make('podle_zarizeni')
+                            ->label('Podle zařízení')
+                            ->visible(fn () => $this->viceZarizeni())
+                            ->using(function (Builder $query) {
+                                $ceny = (clone $query)->where('uctovat', true)
+                                    ->selectRaw('COALESCE(zarizeni_id, 0) as zar, SUM(cena_celkem) as celkem')
+                                    ->groupBy('zar')->pluck('celkem', 'zar');
+                                $nazvy = $this->zarizeniVolby() + [0 => 'společné'];
+
+                                return collect($nazvy)->filter(fn ($n, $id) => isset($ceny[$id]))
+                                    ->map(fn ($n, $id) => $n.': '.number_format((float) $ceny[$id], 0, ',', ' ').' Kč')
+                                    ->implode(' · ') ?: '—';
+                            }),
                         Summarizer::make('sleva')
                             ->label(function () {
                                 $z = $this->zakazkaCerstva();
@@ -152,10 +171,12 @@ class PolozkyRelationManager extends RelationManager
                             ->searchable()
                             ->required(),
                         TextInput::make('mnozstvi')->label('Množství')->numeric()->default(1)->required(),
+                        $this->poleZarizeni(),
                     ])
                     ->action(function (array $data) {
                         $c = CenikPolozka::find($data['cenik_polozka_id']);
                         $this->getOwnerRecord()->polozky()->create([
+                            'zarizeni_id' => $data['zarizeni_id'] ?? null,
                             'typ' => 'prace',
                             'uctovat' => true,
                             'nazev' => $c->nazev,
@@ -182,6 +203,7 @@ class PolozkyRelationManager extends RelationManager
                             ->label('Přičíst k ceně a vypsat zákazníkovi')
                             ->default(false)
                             ->helperText('Standardně je cena dílu už v ceně opravy – nechej vypnuté. Zapni jen u speciálního dílu účtovaného zvlášť.'),
+                        $this->poleZarizeni(),
                     ])
                     ->action(function (array $data) {
                         $s = SkladPolozka::find($data['sklad_polozka_id']);
@@ -193,6 +215,7 @@ class PolozkyRelationManager extends RelationManager
                         ]);
 
                         $this->getOwnerRecord()->polozky()->create([
+                            'zarizeni_id' => $data['zarizeni_id'] ?? null,
                             'typ' => 'material',
                             'uctovat' => (bool) ($data['uctovat'] ?? false),
                             'sklad_polozka_id' => $s->id,
@@ -231,10 +254,14 @@ class PolozkyRelationManager extends RelationManager
                         TextInput::make('cena')->label('Prodejní cena')->numeric()->minValue(0)->required()->suffix('Kč'),
                         Radio::make('zaruka')->label('Odpovědnost za vady')
                             ->options([12 => '12 měsíců (použité zboží)', 24 => '24 měsíců'])->default(12)->inline()->required(),
+                        $this->poleZarizeni()->helperText('Ke kterému zařízení zakázky prodej patří (zaplatí se s ním).'),
                     ])
                     ->action(function (array $data) {
-                        Obchod::findOrFail($data['obchod_id'])
+                        $polozka = Obchod::findOrFail($data['obchod_id'])
                             ->prodatDoZakazky($this->getOwnerRecord(), (float) $data['cena'], (int) $data['zaruka']);
+                        if (! empty($data['zarizeni_id'])) {
+                            $polozka->update(['zarizeni_id' => $data['zarizeni_id']]);
+                        }
                     }),
 
                 Action::make('dil_zakaznika')
@@ -245,10 +272,12 @@ class PolozkyRelationManager extends RelationManager
                         TextInput::make('nazev')->label('Název dílu')->required(),
                         TextInput::make('cena_ks')->label('Účtovaná cena (0 = zdarma)')
                             ->numeric()->default(0)->minValue(0)->suffix('Kč'),
+                        $this->poleZarizeni(),
                     ])
                     ->action(function (array $data) {
                         $cena = (float) ($data['cena_ks'] ?? 0);
                         $this->getOwnerRecord()->polozky()->create([
+                            'zarizeni_id' => $data['zarizeni_id'] ?? null,
                             'typ' => 'material',
                             'uctovat' => $cena > 0,
                             'nazev' => $data['nazev'].' (díl zákazníka)',
@@ -329,6 +358,36 @@ class PolozkyRelationManager extends RelationManager
             $s->id => "{$s->nazev}  (skladem {$s->mnozstvi_skladem}, {$s->cena_ks_prumer} Kč/ks)"
                 .(($pocty[$s->id] ?? 0) > 0 ? "  ·  {$pocty[$s->id]}×" : ''),
         ])->all();
+    }
+
+    /** @var array<int, string>|null */
+    private ?array $zarizeniCache = null;
+
+    /**
+     * Zařízení zakázky pro přiřazení položek (id => označení).
+     *
+     * @return array<int, string>
+     */
+    private function zarizeniVolby(): array
+    {
+        return $this->zarizeniCache ??= $this->zakazkaCerstva()->vsechnaZarizeni()
+            ->mapWithKeys(fn ($zar) => [$zar->id => $zar->oznaceni ?: 'Zařízení #'.$zar->id])->all();
+    }
+
+    private function viceZarizeni(): bool
+    {
+        return count($this->zarizeniVolby()) > 1;
+    }
+
+    /** Výběr zařízení, ke kterému položka patří (jen u zakázky s více zařízeními). */
+    private function poleZarizeni(): Select
+    {
+        return Select::make('zarizeni_id')
+            ->label('Zařízení')
+            ->options(fn () => $this->zarizeniVolby())
+            ->placeholder('společné (nepřiřazeno)')
+            ->helperText('Cena se počítá k tomuto zařízení – zařízení pak jde vydat a zaplatit samostatně.')
+            ->visible(fn () => $this->viceZarizeni());
     }
 
     private function zakazkaCerstva(): Zakazka

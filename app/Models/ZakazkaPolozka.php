@@ -74,6 +74,11 @@ class ZakazkaPolozka extends Model
         return $this->belongsTo(Zakazka::class, 'zakazka_id');
     }
 
+    public function zarizeni(): BelongsTo
+    {
+        return $this->belongsTo(Zarizeni::class, 'zarizeni_id');
+    }
+
     public function obchod(): BelongsTo
     {
         return $this->belongsTo(Obchod::class, 'obchod_id');
