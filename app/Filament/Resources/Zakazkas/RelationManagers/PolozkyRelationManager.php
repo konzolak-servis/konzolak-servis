@@ -6,6 +6,7 @@ use App\Models\CenikPolozka;
 use App\Models\Obchod;
 use App\Models\SkladPolozka;
 use App\Models\Zakazka;
+use App\Models\ZakazkaPolozka;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -158,6 +159,44 @@ class PolozkyRelationManager extends RelationManager
                     ]),
             ])
             ->headerActions([
+                // nejrychlejší cesta u více zařízení: jedna částka za opravu každého zařízení
+                Action::make('cena_za_zarizeni')
+                    ->label('Cena za zařízení')
+                    ->icon('heroicon-o-banknotes')
+                    ->color('success')
+                    ->visible(fn () => $this->viceZarizeni())
+                    ->modalHeading('Cena opravy za každé zařízení')
+                    ->modalDescription('Ke každému zařízení se vytvoří (nebo upraví) položka „Oprava – zařízení". Prázdné pole = bez změny, 0 = položku odebrat. Další položky (díly, ceník) můžeš přidat i potom.')
+                    ->fillForm(fn () => collect($this->zarizeniVolby())->mapWithKeys(fn ($n, $id) => [
+                        'cena_'.$id => $this->polozkaOpravy((int) $id)?->cena_ks,
+                    ])->all())
+                    ->schema(fn () => collect($this->zarizeniVolby())->map(fn ($n, $id) => TextInput::make('cena_'.$id)
+                        ->label($n)->numeric()->minValue(0)->suffix('Kč'))->values()->all())
+                    ->modalSubmitActionLabel('Uložit ceny')
+                    ->action(function (array $data) {
+                        foreach ($this->zarizeniVolby() as $id => $nazev) {
+                            $cena = $data['cena_'.$id] ?? null;
+                            if ($cena === null || $cena === '') {
+                                continue;
+                            }
+                            $polozka = $this->polozkaOpravy((int) $id);
+                            if ((float) $cena <= 0) {
+                                $polozka?->delete();
+                            } elseif ($polozka) {
+                                $polozka->update(['cena_ks' => (float) $cena, 'mnozstvi' => 1]);
+                            } else {
+                                $this->getOwnerRecord()->polozky()->create([
+                                    'zarizeni_id' => $id,
+                                    'typ' => 'prace',
+                                    'uctovat' => true,
+                                    'nazev' => 'Oprava – '.$nazev,
+                                    'mnozstvi' => 1,
+                                    'cena_ks' => (float) $cena,
+                                ]);
+                            }
+                        }
+                    }),
+
                 Action::make('z_ceniku')
                     ->label('Práce z ceníku')
                     ->icon('heroicon-o-list-bullet')
@@ -372,6 +411,14 @@ class PolozkyRelationManager extends RelationManager
     {
         return $this->zarizeniCache ??= $this->zakazkaCerstva()->vsechnaZarizeni()
             ->mapWithKeys(fn ($zar) => [$zar->id => $zar->oznaceni ?: 'Zařízení #'.$zar->id])->all();
+    }
+
+    /** Položka „Oprava – zařízení" vytvořená přes „Cena za zařízení". */
+    private function polozkaOpravy(int $zarizeniId): ?ZakazkaPolozka
+    {
+        return ZakazkaPolozka::where('zakazka_id', $this->getOwnerRecord()->getKey())
+            ->where('zarizeni_id', $zarizeniId)->where('typ', 'prace')
+            ->where('nazev', 'like', 'Oprava – %')->orderBy('id')->first();
     }
 
     private function viceZarizeni(): bool
