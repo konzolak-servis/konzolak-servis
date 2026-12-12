@@ -1,7 +1,7 @@
 <x-filament-panels::page>
     <div class="ks-sken">
-        <p class="ks-sken-hint">Namiř telefon na QR kód na štítku zařízení nebo na dokladu – po rozpoznání tě systém
-            rovnou přepne na tu zakázku.</p>
+        <p class="ks-sken-hint">Namiř telefon na QR kód na štítku (zakázka, bazar, zápůjční zařízení) nebo na dokladu –
+            po rozpoznání tě systém rovnou přepne na daný záznam.</p>
 
         <div class="ks-sken-viewport">
             <video id="ks-sken-video" playsinline muted></video>
@@ -55,7 +55,20 @@
             }
 
             function zpracujOdkaz(text) {
-                // Očekáváme URL naší veřejné stránky stavu: .../z/{id}/{token}
+                // Štítek z bazaru / zápůjčního skladu: odkaz přímo do administrace (…/admin/obchods/12/edit)
+                var odkaz = null;
+                try { odkaz = new URL(text.trim()); } catch (e) { odkaz = null; }
+                if (odkaz && odkaz.hostname.replace(/^www\./, '') === window.location.hostname.replace(/^www\./, '')
+                    && odkaz.pathname.indexOf('/admin/') === 0) {
+                    zpracovano = true;
+                    zastavKameru();
+                    status.textContent = 'Štítek nalezen, otevírám…';
+                    status.className = 'ks-sken-status ok';
+                    window.location.href = odkaz.pathname + odkaz.search;
+                    return;
+                }
+
+                // Štítek zakázky: URL naší veřejné stránky stavu: .../z/{id}/{token}
                 var shoda = text.match(/\/z\/(\d+)\/([a-zA-Z0-9]+)/);
                 if (!shoda) {
                     chyba('Tohle není QR kód ze štítku Konzolák. Zkus to znovu.');
