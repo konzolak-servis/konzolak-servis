@@ -210,8 +210,8 @@ class EditZakazka extends EditRecord
                         ->options(function () {
                             $ceny = $this->record->cenyPodleZarizeni();
 
-                            return $this->record->vsechnaZarizeni()->mapWithKeys(fn ($zar) => [
-                                $zar->id => ($zar->oznaceni ?: 'Zařízení #'.$zar->id)
+                            return $this->record->vsechnaZarizeni()->values()->mapWithKeys(fn ($zar, $i) => [
+                                $zar->id => 'Zařízení '.($i + 1).': '.($zar->oznaceni ?: '—')
                                     .' – položky '.number_format($ceny[$zar->id] ?? 0, 0, ',', ' ').' Kč',
                             ])->all();
                         })

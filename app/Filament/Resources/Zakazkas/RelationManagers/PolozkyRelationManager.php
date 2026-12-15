@@ -192,7 +192,7 @@ class PolozkyRelationManager extends RelationManager
                                     'zarizeni_id' => $id,
                                     'typ' => 'prace',
                                     'uctovat' => true,
-                                    'nazev' => 'Oprava – '.$nazev,
+                                    'nazev' => 'Oprava – '.preg_replace('/^\d+\. /', '', $nazev),
                                     'mnozstvi' => 1,
                                     'cena_ks' => (float) $cena,
                                 ]);
@@ -413,7 +413,7 @@ class PolozkyRelationManager extends RelationManager
     private function zarizeniVolby(): array
     {
         return $this->zarizeniCache ??= $this->zakazkaCerstva()->vsechnaZarizeni()
-            ->mapWithKeys(fn ($zar) => [$zar->id => $zar->oznaceni ?: 'Zařízení #'.$zar->id])->all();
+            ->values()->mapWithKeys(fn ($zar, $i) => [$zar->id => ($i + 1).'. '.($zar->oznaceni ?: 'zařízení')])->all();
     }
 
     /** Položka „Oprava – zařízení" vytvořená přes „Cena za zařízení". */

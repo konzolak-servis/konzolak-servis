@@ -30,7 +30,9 @@
 
 {{-- ceny drž pohromadě: tabulka položek + celková částka se nikdy nerozdělí mezi stránky --}}
 <div class="drz">
-@php($radky = $z->polozky->where('uctovat', true))
+@php($poradiZarizeni = $z->maVicZarizeni() ? $z->vsechnaZarizeni()->pluck('id')->flip()->map(fn ($i) => $i + 1) : collect())
+{{-- u více zařízení: položky seřazené podle zařízení (1, 2, 3…), společné na konec --}}
+@php($radky = $z->polozky->where('uctovat', true)->sortBy(fn ($p) => [$poradiZarizeni[$p->zarizeni_id] ?? 999, $p->id]))
 @if ($radky->count())
     <div class="sekce">Práce a účtované položky</div>
     <table class="items">
@@ -42,7 +44,7 @@
         </tr>
         @foreach ($radky as $p)
             <tr>
-                <td>{{ $p->nazev }}@if ($p->zarizeni_id && $z->maVicZarizeni() && $p->zarizeni)<br><span style="font-size:7pt;color:#666">{{ $p->zarizeni->oznaceni }}</span>@endif</td>
+                <td>{{ $p->nazev }}@if ($p->zarizeni_id && isset($poradiZarizeni[$p->zarizeni_id]) && $p->zarizeni)<br><span style="font-size:7pt;color:#666"><b>Zařízení {{ $poradiZarizeni[$p->zarizeni_id] }}</b> – {{ $p->zarizeni->oznaceni }}</span>@endif</td>
                 <td class="num">{{ rtrim(rtrim(number_format($p->mnozstvi, 3, ',', ' '), '0'), ',') }}</td>
                 <td class="num">{{ number_format($p->cena_ks, 0, ',', ' ') }} Kč</td>
                 <td class="num">{{ number_format($p->cena_celkem, 0, ',', ' ') }} Kč</td>
