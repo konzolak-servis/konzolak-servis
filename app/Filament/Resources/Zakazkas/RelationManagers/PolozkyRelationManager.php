@@ -73,13 +73,16 @@ class PolozkyRelationManager extends RelationManager
                 TextColumn::make('typ')->label('Typ')->badge()
                     ->formatStateUsing(fn ($state, $record) => $record->obchod_id ? 'Bazar' : ($state === 'material' ? 'Materiál' : 'Práce'))
                     ->color(fn ($state, $record) => $record->obchod_id ? 'success' : ($state === 'material' ? 'warning' : 'info')),
-                TextColumn::make('nazev')->label('Název')->wrap(),
+                TextColumn::make('nazev')->label('Název')->wrap()
+                    ->extraHeaderAttributes(['style' => 'min-width:18rem'])
+                    ->extraAttributes(['style' => 'min-width:18rem']),
                 SelectColumn::make('zarizeni_id')->label('Zařízení')
                     ->options(fn () => $this->zarizeniVolby())
                     ->placeholder('společné')
                     ->visible(fn () => $this->viceZarizeni()),
                 TextColumn::make('mnozstvi')->label('Množ.')->numeric(),
-                TextColumn::make('cena_ks')->label('Cena/ks')->money('CZK'),
+                TextColumn::make('cena_ks')->label('Cena/ks')->money('CZK', decimalPlaces: 0)
+                    ->extraAttributes(['style' => 'white-space:nowrap']),
                 TextColumn::make('naklad_interni')->label('Náklad/ks')->money('CZK')
                     ->toggleable()->toggledHiddenByDefault(),
                 ToggleColumn::make('uctovat')
