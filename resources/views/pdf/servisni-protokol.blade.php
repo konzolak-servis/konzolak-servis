@@ -12,6 +12,12 @@
 
 @include('pdf.partials.zarizeni')
 
+@if ($z->zapujckaText())
+    <div class="muted" style="margin-top:-1mm;margin-bottom:2mm;font-size:8pt">
+        Zapůjčeno po dobu opravy: <strong>{{ $z->zapujckaText() }}</strong> – {{ $z->zapujcka_vraceno ? 'vráceno' : 'vrátit při převzetí' }}.
+    </div>
+@endif
+
 @if ($z->zarukaDo())
     <div class="muted" style="margin-top:-1mm;font-size:8pt">
         Záruka na provedenou opravu do <strong>{{ $z->zarukaDo()->format('d. m. Y') }}</strong>.

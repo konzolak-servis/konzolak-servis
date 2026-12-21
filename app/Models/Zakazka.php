@@ -22,6 +22,7 @@ class Zakazka extends Model
     protected $casts = [
         'datum_prijeti' => 'date',
         'datum_vyrizeni' => 'date',
+        'zapujcka_vraceno' => 'boolean',
         'datum_vydani' => 'date',
         'zaloha_datum' => 'date',
         'odeslano_datum' => 'date',
@@ -413,6 +414,9 @@ class Zakazka extends Model
                 'sleva_pevna' => 0,
                 'cena_celkem' => 0,
                 'sken_dokladu' => null,
+                'zapujcka_zarizeni_id' => null,
+                'zapujcka_popis' => null,
+                'zapujcka_vraceno' => false,
                 'predpokladana_cena' => null,
             ], $textyZarizeni($vybrana->first())));
             $nova->save();
@@ -461,6 +465,18 @@ class Zakazka extends Model
     public function zarizeni(): BelongsTo
     {
         return $this->belongsTo(Zarizeni::class, 'zarizeni_id');
+    }
+
+    /** Zařízení ze zápůjčního skladu půjčené zákazníkovi po dobu opravy (jednoduchá zápůjčka v zakázce). */
+    public function zapujcniZarizeni(): BelongsTo
+    {
+        return $this->belongsTo(ZapujcniZarizeni::class, 'zapujcka_zarizeni_id');
+    }
+
+    /** Co má zákazník zapůjčené po dobu opravy (zařízení ze skladu a/nebo ruční popis), null = nic. */
+    public function zapujckaText(): ?string
+    {
+        return collect([$this->zapujcniZarizeni?->popisek, $this->zapujcka_popis])->filter()->implode(' – ') ?: null;
     }
 
     /** Další zařízení v téže zakázce (hlavní je `zarizeni`). */

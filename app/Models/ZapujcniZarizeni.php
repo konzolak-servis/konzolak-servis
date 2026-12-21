@@ -66,6 +66,24 @@ class ZapujcniZarizeni extends Model
         return $this->hasMany(ZapujckaPolozka::class, 'zapujcni_zarizeni_id');
     }
 
+    /** Zakázky, ve kterých bylo zařízení zapůjčené přímo (bez samostatné zápůjčky). */
+    public function zakazky(): HasMany
+    {
+        return $this->hasMany(Zakazka::class, 'zapujcka_zarizeni_id');
+    }
+
+    /** Zakázka, u které je zařízení právě zapůjčené (nevrácené), nebo null. */
+    public function aktualniZakazka(): ?Zakazka
+    {
+        return $this->zakazky()->where('zapujcka_vraceno', false)->with('zakaznik')->latest('id')->first();
+    }
+
+    /** Je zařízení právě venku – v zápůjčce nebo u zakázky? */
+    public function jeZapujcene(): bool
+    {
+        return $this->aktualniPolozka() !== null || $this->aktualniZakazka() !== null;
+    }
+
     public function typ(): BelongsTo
     {
         return $this->belongsTo(ZapujcniTyp::class, 'typ_id');
@@ -160,6 +178,7 @@ class ZapujcniZarizeni extends Model
     {
         return $query->where('aktivni', true)
             ->where(fn ($q) => $q->whereDoesntHave('polozky', fn ($p) => $p->whereHas('zapujcka', fn ($z) => $z->where('stav', 'zapujceno')))
+                ->whereDoesntHave('zakazky', fn ($z) => $z->where('zapujcka_vraceno', false))
                 ->when($krome, fn ($w) => $w->orWhere('id', $krome)));
     }
 

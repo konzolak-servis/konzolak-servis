@@ -43,6 +43,11 @@
     <div class="box">{!! nl2br(e($z->prislusenstvi)) !!}</div>
 @endif
 
+@if ($z->zapujckaText())
+    <div class="sekce">Zapůjčeno zákazníkovi po dobu opravy</div>
+    <div class="box">{{ $z->zapujckaText() }}<br><span style="font-size:7.5pt;color:#666">Zapůjčené zařízení vraťte při vyzvednutí opravy.</span></div>
+@endif
+
 <table class="cols" style="margin-top:4mm">
     <tr>
         <td width="33%"><div class="label">Předpokládaná cena</div>

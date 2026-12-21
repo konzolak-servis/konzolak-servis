@@ -7,6 +7,7 @@ use App\Models\KatalogZarizeni;
 use App\Models\Sablona;
 use App\Models\Zakazka;
 use App\Models\Zakaznik;
+use App\Models\ZapujcniZarizeni;
 use App\Models\Zarizeni;
 use App\Support\Platformy;
 use Filament\Actions\Action as PoleAkce;
@@ -21,6 +22,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -358,6 +360,24 @@ class ZakazkaForm
                             ->helperText('Podle něj se zapisuje příjem do peněžního deníku.')
                             ->visible(fn (Get $get) => in_array($get('stav'), Zakazka::STAVY_ZAPLACENO, true)),
                         TextInput::make('predpokladana_cena')->label('Předpokládaná cena')->numeric()->suffix('Kč'),
+                        Fieldset::make('Zápůjčka po dobu opravy')
+                            ->columns(3)
+                            ->columnSpanFull()
+                            ->schema([
+                                Select::make('zapujcka_zarizeni_id')->label('Ze zápůjčního skladu')
+                                    ->options(fn ($state) => ZapujcniZarizeni::volne($state ? (int) $state : null)
+                                        ->orderBy('nazev')->get()->mapWithKeys(fn ($d) => [$d->id => $d->popisek])->all())
+                                    ->searchable()
+                                    ->live()
+                                    ->placeholder('nic nezapůjčeno'),
+                                TextInput::make('zapujcka_popis')->label('Nebo popis')->maxLength(255)->live(onBlur: true)
+                                    ->placeholder('např. ovladač DS4 černý')
+                                    ->helperText('Vlastní věc mimo zápůjční sklad, nebo doplnění.'),
+                                Toggle::make('zapujcka_vraceno')->label('Zapůjčené vráceno')->inline(false)
+                                    ->visible(fn (Get $get) => filled($get('zapujcka_zarizeni_id')) || filled($get('zapujcka_popis')))
+                                    ->helperText(fn (Get $get) => ! $get('zapujcka_vraceno') && in_array($get('stav'), Zakazka::STAVY_ZAPLACENO, true)
+                                        ? 'Pozor: zakázka je vydaná, ale zápůjčka ještě není vrácená.' : 'Dokud není vráceno, zařízení se ve skladu ukazuje jako zapůjčené.'),
+                            ]),
                     ]),
 
                 Section::make('Od zákazníka (servisní list)')

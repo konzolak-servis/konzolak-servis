@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ZapujcniZarizenis;
 
+use App\Filament\Resources\Zakazkas\ZakazkaResource;
 use App\Filament\Resources\Zapujckas\ZapujckaResource;
 use App\Filament\Resources\ZapujcniZarizenis\Pages\CreateZapujcniZarizeni;
 use App\Filament\Resources\ZapujcniZarizenis\Pages\EditZapujcniZarizeni;
@@ -138,7 +139,7 @@ class ZapujcniZarizeniResource extends Resource
                         .($r->puvodText() ? ' · z: '.$r->puvodText() : ''), ' ·') ?: null),
                 TextColumn::make('dostupnost')->label('Dostupnost')->badge()
                     ->getStateUsing(fn (ZapujcniZarizeni $r) => ! $r->aktivni ? 'Vyřazeno'
-                        : (($p = $r->aktualniPolozka()) ? 'Zapůjčeno' : 'Volné'))
+                        : ($r->jeZapujcene() ? 'Zapůjčeno' : 'Volné'))
                     ->color(fn ($state) => match ($state) {
                         'Volné' => 'success',
                         'Zapůjčeno' => 'warning',
@@ -147,14 +148,17 @@ class ZapujcniZarizeniResource extends Resource
                     ->description(function (ZapujcniZarizeni $r) {
                         $p = $r->aktualniPolozka();
                         if (! $p) {
-                            return null;
+                            $zak = $r->aktualniZakazka();
+
+                            return $zak ? 'u zakázky '.$zak->cislo.' · '.($zak->zakaznik?->nazev ?? '') : null;
                         }
                         $z = $p->zapujcka;
 
                         return $z->cislo.' · '.($z->zakaznik?->nazev ?? '').($z->vratit_do ? ' · do '.$z->vratit_do->format('d.m.') : '');
                     })
                     ->url(fn (ZapujcniZarizeni $r) => ($p = $r->aktualniPolozka())
-                        ? ZapujckaResource::getUrl('edit', ['record' => $p->zapujcka_id]) : null),
+                        ? ZapujckaResource::getUrl('edit', ['record' => $p->zapujcka_id])
+                        : (($zak = $r->aktualniZakazka()) ? ZakazkaResource::getUrl('edit', ['record' => $zak]) : null)),
                 TextColumn::make('prislusenstvi')->label('Příslušenství')->wrap()->toggleable(),
                 TextColumn::make('stav_popis')->label('Stav')->wrap()->placeholder('—'),
                 TextColumn::make('hodnota')->label('Hodnota')->money('CZK')->sortable()->toggleable(),
@@ -174,13 +178,13 @@ class ZapujcniZarizeniResource extends Resource
             ->defaultSort('nazev')
             ->recordActions([
                 Action::make('zapujcit')->label('Zapůjčit')->icon('heroicon-o-arrow-right-circle')->color('primary')->button()
-                    ->visible(fn (ZapujcniZarizeni $r) => $r->aktivni && ! $r->aktualniPolozka())
+                    ->visible(fn (ZapujcniZarizeni $r) => $r->aktivni && ! $r->jeZapujcene())
                     ->url(fn (ZapujcniZarizeni $r) => ZapujckaResource::getUrl('create', ['zarizeni' => $r->id])),
                 EditAction::make(),
                 Action::make('prevest_zpet')
                     ->label(fn (ZapujcniZarizeni $r) => $r->sklad_polozka_id ? 'Vrátit na sklad' : 'Vrátit do bazaru')
                     ->icon('heroicon-o-arrow-uturn-left')->color('gray')
-                    ->visible(fn (ZapujcniZarizeni $r) => $r->aktivni && ($r->sklad_polozka_id || $r->obchod_id) && ! $r->aktualniPolozka())
+                    ->visible(fn (ZapujcniZarizeni $r) => $r->aktivni && ($r->sklad_polozka_id || $r->obchod_id) && ! $r->jeZapujcene())
                     ->requiresConfirmation()
                     ->modalDescription(fn (ZapujcniZarizeni $r) => $r->sklad_polozka_id
                         ? 'Kus se vrátí na sklad (+1 ks u „'.$r->skladPolozka?->nazev.'") a zmizí ze zápůjčního skladu.'
