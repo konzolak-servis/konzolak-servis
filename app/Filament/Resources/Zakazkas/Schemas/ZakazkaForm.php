@@ -2,18 +2,24 @@
 
 namespace App\Filament\Resources\Zakazkas\Schemas;
 
+use App\Filament\Resources\Zakazniks\Schemas\ZakaznikForm;
+use App\Models\KatalogZarizeni;
 use App\Models\Sablona;
 use App\Models\Zakazka;
 use App\Models\Zakaznik;
 use App\Models\Zarizeni;
+use App\Support\Platformy;
 use Filament\Actions\Action as PoleAkce;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -47,12 +53,12 @@ class ZakazkaForm
     private static function zarizeniTabs(string $typ, string $label, string $sablonaTyp, string $pole1): Tabs
     {
         $tab = function (int $n) use ($typ, $label, $sablonaTyp, $pole1) {
-            $pole = $n === 1 ? $pole1 : 'zarizeni_' . $n . '_' . $typ;
+            $pole = $n === 1 ? $pole1 : 'zarizeni_'.$n.'_'.$typ;
 
-            return Tab::make('Zařízení ' . $n)->key('tab-' . $typ . '-' . $n)->schema([
-                self::sablona($sablonaTyp, $pole, $typ . '_' . $n),
+            return Tab::make('Zařízení '.$n)->key('tab-'.$typ.'-'.$n)->schema([
+                self::sablona($sablonaTyp, $pole, $typ.'_'.$n),
                 Textarea::make($pole)
-                    ->label($label . ' – zařízení ' . $n)
+                    ->label($label.' – zařízení '.$n)
                     ->rows(3)
                     ->dehydrated($n === 1)
                     ->hintAction(self::ulozSablonu($sablonaTyp, $pole))
@@ -60,7 +66,7 @@ class ZakazkaForm
             ]);
         };
 
-        return Tabs::make('zarizeni_tabs_' . $typ)->tabs(array_map($tab, range(1, self::MAX_ZARIZENI)));
+        return Tabs::make('zarizeni_tabs_'.$typ)->tabs(array_map($tab, range(1, self::MAX_ZARIZENI)));
     }
 
     /** Pole záložky dalšího zařízení: výběr zařízení + závada + provedená práce. */
@@ -74,22 +80,19 @@ class ZakazkaForm
     /** Select dalšího zařízení (záložky 2–5); ukládá se do pivotu `zakazka_zarizeni`. */
     private static function dalsiZarizeniSelect(int $n): Select
     {
-        return Select::make('zarizeni_' . $n)
-            ->label('Zařízení ' . $n)
-            ->options(fn (Get $get) => $get('zakaznik_id')
-                ? Zarizeni::where('zakaznik_id', $get('zakaznik_id'))
-                    ->get()->mapWithKeys(fn ($z) => [$z->id => $z->oznaceni . ($z->seriove_cislo ? " ({$z->seriove_cislo})" : '')])
-                : [])
-            ->getOptionLabelUsing(fn ($value) => ($z = Zarizeni::find($value)) ? $z->oznaceni . ($z->seriove_cislo ? " ({$z->seriove_cislo})" : '') : null)
+        return Select::make('zarizeni_'.$n)
+            ->label('Zařízení '.$n)
+            ->options(fn (Get $get) => self::volbyZarizeni($get, 'zarizeni_'.$n))
+            ->getOptionLabelUsing(fn ($value) => ($z = Zarizeni::find($value)) ? $z->oznaceni.($z->seriove_cislo ? " ({$z->seriove_cislo})" : '') : null)
             ->searchable()->preload()
             ->dehydrated(false)
             ->createOptionForm([
                 Select::make('razeni')->label('Řazení modelů')
-                                    ->options(['caste' => 'Nejčastější', 'poradi' => 'Podle katalogu', 'abeceda' => 'Abecedně'])
-                                    ->default('caste')->native(false)->live()->dehydrated(false),
-                                Select::make('model')->label('Model')
-                    ->options(fn (Get $get) => \App\Models\KatalogZarizeni::volby($get('razeni') ?: 'caste'))
-                    ->getSearchResultsUsing(fn (string $search, Get $get) => \App\Models\KatalogZarizeni::hledej($search, $get('razeni') ?: 'caste'))
+                    ->options(['caste' => 'Nejčastější', 'poradi' => 'Podle katalogu', 'abeceda' => 'Abecedně'])
+                    ->default('caste')->native(false)->live()->dehydrated(false),
+                Select::make('model')->label('Model')
+                    ->options(fn (Get $get) => KatalogZarizeni::volby($get('razeni') ?: 'caste'))
+                    ->getSearchResultsUsing(fn (string $search, Get $get) => KatalogZarizeni::hledej($search, $get('razeni') ?: 'caste'))
                     ->searchable()->required(),
                 TextInput::make('oznaceni_doplnek')->label('Upřesnění (nepovinné)')
                     ->placeholder('barva, revize desky, model. kód…'),
@@ -97,11 +100,11 @@ class ZakazkaForm
             ])
             ->createOptionUsing(function (array $data, Get $get) {
                 $nazev = trim($data['model']
-                    . (! empty($data['oznaceni_doplnek']) ? ' – ' . $data['oznaceni_doplnek'] : ''));
+                    .(! empty($data['oznaceni_doplnek']) ? ' – '.$data['oznaceni_doplnek'] : ''));
 
                 return Zarizeni::create([
                     'zakaznik_id' => $get('zakaznik_id'),
-                    'kategorie' => \App\Models\KatalogZarizeni::kategorieZNazvu($data['model']),
+                    'kategorie' => KatalogZarizeni::kategorieZNazvu($data['model']),
                     'oznaceni' => $nazev,
                     'seriove_cislo' => $data['seriove_cislo'] ?? null,
                 ])->id;
@@ -109,15 +112,35 @@ class ZakazkaForm
             ->columnSpanFull();
     }
 
+    /**
+     * Volby zařízení: zařízení vybraného zákazníka + právě vybrané zařízení
+     * (nově vytvořené ještě bez zákazníka – k zákazníkovi se přiřadí při uložení zakázky).
+     *
+     * @return array<int, string>
+     */
+    private static function volbyZarizeni(Get $get, string $pole): array
+    {
+        $vybrane = $get($pole);
+        if (! $get('zakaznik_id') && ! $vybrane) {
+            return [];
+        }
+
+        return Zarizeni::query()
+            ->where(fn ($q) => $q->when($get('zakaznik_id'), fn ($q, $id) => $q->where('zakaznik_id', $id))
+                ->when($vybrane, fn ($q, $id) => $q->orWhere('id', $id)))
+            ->get()->mapWithKeys(fn ($z) => [$z->id => $z->oznaceni.($z->seriove_cislo ? " ({$z->seriove_cislo})" : '')])
+            ->all();
+    }
+
     /** Do dat formuláře doplní zarizeni_2..5 z pivotu. */
     public static function naplnDalsi(array $data, Zakazka $z): array
     {
         foreach ($z->dalsiZarizeni()->get()->values() as $i => $zar) {
             $n = $i + 2;
-            $data['zarizeni_' . $n] = $zar->id;
-            $data['zarizeni_' . $n . '_zavada'] = $zar->pivot->zavada;
-            $data['zarizeni_' . $n . '_pozadovane'] = $zar->pivot->pozadovane;
-            $data['zarizeni_' . $n . '_prace'] = $zar->pivot->prace;
+            $data['zarizeni_'.$n] = $zar->id;
+            $data['zarizeni_'.$n.'_zavada'] = $zar->pivot->zavada;
+            $data['zarizeni_'.$n.'_pozadovane'] = $zar->pivot->pozadovane;
+            $data['zarizeni_'.$n.'_prace'] = $zar->pivot->prace;
         }
 
         return $data;
@@ -128,12 +151,12 @@ class ZakazkaForm
     {
         $ids = [];
         for ($n = 2; $n <= self::MAX_ZARIZENI; $n++) {
-            $id = $stav['zarizeni_' . $n] ?? null;
+            $id = $stav['zarizeni_'.$n] ?? null;
             if ($id && (int) $id !== (int) $z->zarizeni_id && ! isset($ids[(int) $id])) {
                 $ids[(int) $id] = [
-                    'zavada' => trim((string) ($stav['zarizeni_' . $n . '_zavada'] ?? '')) ?: null,
-                    'pozadovane' => trim((string) ($stav['zarizeni_' . $n . '_pozadovane'] ?? '')) ?: null,
-                    'prace' => trim((string) ($stav['zarizeni_' . $n . '_prace'] ?? '')) ?: null,
+                    'zavada' => trim((string) ($stav['zarizeni_'.$n.'_zavada'] ?? '')) ?: null,
+                    'pozadovane' => trim((string) ($stav['zarizeni_'.$n.'_pozadovane'] ?? '')) ?: null,
+                    'prace' => trim((string) ($stav['zarizeni_'.$n.'_prace'] ?? '')) ?: null,
                 ];
             }
         }
@@ -141,12 +164,13 @@ class ZakazkaForm
         foreach ($ids as $id => $pivot) {
             $z->dalsiZarizeni()->attach($id, $pivot);
         }
+        $z->priraditZarizeniZakaznikovi();
     }
 
     /** Rozbalovací výběr, který vloží text šablony do daného pole. */
     private static function sablona(string $typ, string $cilovePole, ?string $klic = null): Select
     {
-        $nazev = '_sablona_' . ($klic ?? $typ);
+        $nazev = '_sablona_'.($klic ?? $typ);
 
         return Select::make($nazev)
             ->label('Vložit šablonu')
@@ -159,7 +183,7 @@ class ZakazkaForm
                     return;
                 }
                 $puvodni = trim((string) $get($cilovePole));
-                $set($cilovePole, $puvodni === '' ? $state : $puvodni . "\n" . $state);
+                $set($cilovePole, $puvodni === '' ? $state : $puvodni."\n".$state);
                 $set($nazev, null);
             });
     }
@@ -167,7 +191,7 @@ class ZakazkaForm
     /** Akce v hintu pole – uloží aktuální text pole jako novou šablonu daného typu. */
     private static function ulozSablonu(string $typ, string $pole): PoleAkce
     {
-        return PoleAkce::make('uloz_sablonu_' . $pole)
+        return PoleAkce::make('uloz_sablonu_'.$pole)
             ->label('Uložit jako šablonu')
             ->icon('heroicon-m-bookmark')
             ->visible(fn (Get $get) => filled(trim((string) $get($pole))))
@@ -184,8 +208,8 @@ class ZakazkaForm
                     'poradi' => (int) (Sablona::where('typ', $typ)->max('poradi') ?? 0) + 1,
                 ]);
 
-                \Filament\Notifications\Notification::make()
-                    ->title('Šablona „' . $data['nazev'] . '" uložena')
+                Notification::make()
+                    ->title('Šablona „'.$data['nazev'].'" uložena')
                     ->success()->send();
             });
     }
@@ -206,11 +230,11 @@ class ZakazkaForm
                             ->label('')
                             ->visible(fn (?Zakazka $record) => $record?->reklamace_k_id)
                             ->content(fn (?Zakazka $record) => $record?->reklamaceK
-                                ? '⚠ Reklamace zakázky ' . $record->reklamaceK->cislo
+                                ? '⚠ Reklamace zakázky '.$record->reklamaceK->cislo
                                 : '')
                             ->columnSpanFull(),
 
-                        \App\Filament\Resources\Zakazniks\Schemas\ZakaznikForm::vyber(Select::make('zakaznik_id')
+                        ZakaznikForm::vyber(Select::make('zakaznik_id')
                             ->label('Zákazník')
                             ->relationship('zakaznik', 'jmeno')
                             ->getOptionLabelFromRecordUsing(fn ($record) => $record->vyber_label)
@@ -219,7 +243,7 @@ class ZakazkaForm
                             ->required()
                             ->live()
                             ->default(fn () => request()->query('zakaznik_id'))
-                            ),
+                        ),
 
                         Placeholder::make('kontakt_zakaznika')
                             ->label('Kontakt na zákazníka')
@@ -230,10 +254,10 @@ class ZakazkaForm
                                     return '—';
                                 }
                                 $casti = array_filter([
-                                    $z->telefon ? '📞 ' . $z->telefon : null,
-                                    $z->email ? '✉ ' . $z->email : null,
+                                    $z->telefon ? '📞 '.$z->telefon : null,
+                                    $z->email ? '✉ '.$z->email : null,
                                     $z->adresa_radek ?: null,
-                                    $z->ico ? 'IČO ' . $z->ico : null,
+                                    $z->ico ? 'IČO '.$z->ico : null,
                                 ]);
 
                                 return $casti ? implode('   ·   ', $casti) : 'Bez kontaktních údajů';
@@ -242,57 +266,54 @@ class ZakazkaForm
                         Tabs::make('zarizeni_tabs')
                             ->tabs([
                                 Tab::make('Zařízení 1')->key('tab-vyber-1')->schema([
-                                Select::make('zarizeni_id')
-                                    ->label('Zařízení 1')
-                                    ->options(fn (Get $get) => $get('zakaznik_id')
-                                        ? Zarizeni::where('zakaznik_id', $get('zakaznik_id'))
-                                            ->get()->mapWithKeys(fn ($z) => [$z->id => $z->oznaceni . ($z->seriove_cislo ? " ({$z->seriove_cislo})" : '')])
-                                        : [])
-                                    ->searchable()
-                                    ->createOptionForm([
-                                        Select::make('razeni')->label('Řazení modelů')
-                                    ->options(['caste' => 'Nejčastější', 'poradi' => 'Podle katalogu', 'abeceda' => 'Abecedně'])
-                                    ->default('caste')->native(false)->live()->dehydrated(false),
-                                Select::make('model')->label('Model')
-                                            ->options(fn (Get $get) => \App\Models\KatalogZarizeni::volby($get('razeni') ?: 'caste'))
-                                            ->getSearchResultsUsing(fn (string $search, Get $get) => \App\Models\KatalogZarizeni::hledej($search, $get('razeni') ?: 'caste'))
-                                            ->searchable()->required()
-                                            ->helperText('Nenašel jsi? Zvol „Jiné zařízení" a upřesni níže.'),
-                                        TextInput::make('oznaceni_doplnek')->label('Upřesnění (nepovinné)')
-                                            ->placeholder('barva, revize desky, model. kód…'),
-                                        TextInput::make('seriove_cislo')->label('Sériové číslo'),
-                                    ])
-                                    ->createOptionUsing(function (array $data, Get $get) {
-                                        $nazev = trim($data['model']
-                                            . (! empty($data['oznaceni_doplnek']) ? ' – ' . $data['oznaceni_doplnek'] : ''));
+                                    Select::make('zarizeni_id')
+                                        ->label('Zařízení 1')
+                                        ->options(fn (Get $get) => self::volbyZarizeni($get, 'zarizeni_id'))
+                                        ->searchable()
+                                        ->createOptionForm([
+                                            Select::make('razeni')->label('Řazení modelů')
+                                                ->options(['caste' => 'Nejčastější', 'poradi' => 'Podle katalogu', 'abeceda' => 'Abecedně'])
+                                                ->default('caste')->native(false)->live()->dehydrated(false),
+                                            Select::make('model')->label('Model')
+                                                ->options(fn (Get $get) => KatalogZarizeni::volby($get('razeni') ?: 'caste'))
+                                                ->getSearchResultsUsing(fn (string $search, Get $get) => KatalogZarizeni::hledej($search, $get('razeni') ?: 'caste'))
+                                                ->searchable()->required()
+                                                ->helperText('Nenašel jsi? Zvol „Jiné zařízení" a upřesni níže.'),
+                                            TextInput::make('oznaceni_doplnek')->label('Upřesnění (nepovinné)')
+                                                ->placeholder('barva, revize desky, model. kód…'),
+                                            TextInput::make('seriove_cislo')->label('Sériové číslo'),
+                                        ])
+                                        ->createOptionUsing(function (array $data, Get $get) {
+                                            $nazev = trim($data['model']
+                                                .(! empty($data['oznaceni_doplnek']) ? ' – '.$data['oznaceni_doplnek'] : ''));
 
-                                        return Zarizeni::create([
-                                            'zakaznik_id' => $get('zakaznik_id'),
-                                            'kategorie' => \App\Models\KatalogZarizeni::kategorieZNazvu($data['model']),
-                                            'oznaceni' => $nazev,
-                                            'seriove_cislo' => $data['seriove_cislo'] ?? null,
-                                        ])->id;
-                                    })
-                                    ->getSelectedRecordUsing(fn ($state) => $state ? Zarizeni::find($state) : null)
-                                    ->editOptionForm([
-                                        Select::make('kategorie')->label('Kategorie')
-                                            ->options(\App\Support\Platformy::HODNOTY)
-                                            ->searchable()->required(),
-                                        TextInput::make('oznaceni')->label('Označení zařízení')->required()
-                                            ->placeholder('např. Xbox Series S – Xbox One S – bílá – model 1681'),
-                                        TextInput::make('seriove_cislo')->label('Sériové číslo'),
-                                    ])
-                                    ->updateOptionUsing(function (array $data, Get $get) {
-                                        Zarizeni::where('id', $get('zarizeni_id'))->update([
-                                            'kategorie' => $data['kategorie'],
-                                            'oznaceni' => $data['oznaceni'],
-                                            'seriove_cislo' => $data['seriove_cislo'] ?? null,
-                                        ]);
-                                    })
-                                    ->columnSpanFull(),
+                                            return Zarizeni::create([
+                                                'zakaznik_id' => $get('zakaznik_id'),
+                                                'kategorie' => KatalogZarizeni::kategorieZNazvu($data['model']),
+                                                'oznaceni' => $nazev,
+                                                'seriove_cislo' => $data['seriove_cislo'] ?? null,
+                                            ])->id;
+                                        })
+                                        ->getSelectedRecordUsing(fn ($state) => $state ? Zarizeni::find($state) : null)
+                                        ->editOptionForm([
+                                            Select::make('kategorie')->label('Kategorie')
+                                                ->options(Platformy::HODNOTY)
+                                                ->searchable()->required(),
+                                            TextInput::make('oznaceni')->label('Označení zařízení')->required()
+                                                ->placeholder('např. Xbox Series S – Xbox One S – bílá – model 1681'),
+                                            TextInput::make('seriove_cislo')->label('Sériové číslo'),
+                                        ])
+                                        ->updateOptionUsing(function (array $data, Get $get) {
+                                            Zarizeni::where('id', $get('zarizeni_id'))->update([
+                                                'kategorie' => $data['kategorie'],
+                                                'oznaceni' => $data['oznaceni'],
+                                                'seriove_cislo' => $data['seriove_cislo'] ?? null,
+                                            ]);
+                                        })
+                                        ->columnSpanFull(),
                                 ]),
                                 ...array_map(
-                                    fn (int $n) => Tab::make('Zařízení ' . $n)->key('tab-vyber-' . $n)->schema(self::dalsiZarizeniPole($n)),
+                                    fn (int $n) => Tab::make('Zařízení '.$n)->key('tab-vyber-'.$n)->schema(self::dalsiZarizeniPole($n)),
                                     range(2, 5),
                                 ),
                             ])
@@ -331,12 +352,12 @@ class ZakazkaForm
                             ->label('Cena celkem')
                             ->numeric()->suffix('Kč')->default(0)
                             ->helperText('Zadej ručně, nebo se spočítá z řádků na záložce „Položky" (pokud nějaké přidáš).'),
-                        \Filament\Forms\Components\Radio::make('zpusob_uhrady')->label('Způsob platby')
+                        Radio::make('zpusob_uhrady')->label('Způsob platby')
                             ->options(Zakazka::ZPUSOBY_UHRADY)
                             ->default('hotove')
                             ->live()
                             ->inline(),
-                        \Filament\Forms\Components\Toggle::make('platba_na_miste')
+                        Toggle::make('platba_na_miste')
                             ->label('QR / převod zaplacen přímo u mě (EET)')
                             ->visible(fn (Get $get) => $get('zpusob_uhrady') === 'ucet'),
                         TextInput::make('zaloha')->label('Záloha')->numeric()->default(0)->suffix('Kč')->live(),
@@ -350,14 +371,14 @@ class ZakazkaForm
                         TextInput::make('sleva_kod')->label('Slevový kód / kupon')
                             ->placeholder('např. UPLATNĚN KUPON ABC123')
                             ->maxLength(120),
-                        \Filament\Forms\Components\ToggleButtons::make('sleva_typ')->label('Druh slevy')
+                        ToggleButtons::make('sleva_typ')->label('Druh slevy')
                             ->options(Zakazka::SLEVA_TYPY)->default('procenta')->inline()->live()
                             ->afterStateUpdated(function ($state, Get $get, Set $set) {
                                 if ($state === 'castka' && blank($get('sleva_popis'))) {
                                     $set('sleva_popis', Zakazka::SLEVA_POPIS_CASTKA);
                                 }
                             }),
-                        \Filament\Forms\Components\Select::make('sleva_procent')->label('Sleva')
+                        Select::make('sleva_procent')->label('Sleva')
                             ->options(Zakazka::SLEVY)->default(0)->native(false)->live()
                             ->helperText('Odečte se automaticky od ceny opravy (bez dopravy).')
                             ->visible(fn (Get $get) => $get('sleva_typ') !== 'castka'),
@@ -370,11 +391,11 @@ class ZakazkaForm
                             ->datalist([Zakazka::SLEVA_POPIS_CASTKA, 'Věrnostní sleva', 'Sleva za opakovanou opravu'])
                             ->maxLength(120)
                             ->visible(fn (Get $get) => $get('sleva_typ') === 'castka' ? (float) $get('sleva_pevna') > 0 : (int) $get('sleva_procent') > 0),
-                        \Filament\Forms\Components\Toggle::make('sleva_jen_prace')->label('Sleva jen na práci (nepočítat na materiál)')
+                        Toggle::make('sleva_jen_prace')->label('Sleva jen na práci (nepočítat na materiál)')
                             ->helperText('Sleva se spočítá jen z účtovaných prací. Účtované díly (materiál) se neslevňují.')
                             ->visible(fn (Get $get) => $get('sleva_typ') !== 'castka' && (int) $get('sleva_procent') > 0),
 
-                        \Filament\Forms\Components\Radio::make('zpusob_vydani')->label('Vyzvednutí')
+                        Radio::make('zpusob_vydani')->label('Vyzvednutí')
                             ->options(Zakazka::ZPUSOBY_VYDANI)
                             ->default('osobne')
                             ->inline()
@@ -400,7 +421,7 @@ class ZakazkaForm
                             ->visible(fn (Get $get) => $get('zpusob_vydani') === 'odeslani'),
                         TextInput::make('sledovaci_cislo')->label('Sledovací číslo')
                             ->visible(fn (Get $get) => $get('zpusob_vydani') === 'odeslani'),
-                        \Filament\Forms\Components\Toggle::make('dobirka')->label('Na dobírku')
+                        Toggle::make('dobirka')->label('Na dobírku')
                             ->helperText('Zákazník platí dopravci při převzetí. Na dokladech nebude QR platba, ale „Hrazeno dobírkou".')
                             ->inline(false)
                             ->visible(fn (Get $get) => $get('zpusob_vydani') === 'odeslani'),

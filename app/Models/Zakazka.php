@@ -217,6 +217,7 @@ class Zakazka extends Model
         });
 
         static::saved(function (Zakazka $z) {
+            $z->priraditZarizeniZakaznikovi();
             $z->synchronizujZalohu();
             $z->synchronizujPostovne();
             $z->synchronizujPrijem();
@@ -323,6 +324,19 @@ class Zakazka extends Model
     public function rozdelenoZ(): BelongsTo
     {
         return $this->belongsTo(Zakazka::class, 'rozdeleno_z_id');
+    }
+
+    /** Zařízení vytvořená v zakázce ještě bez zákazníka (čekalo se na údaje) přiřadí zákazníkovi zakázky. */
+    public function priraditZarizeniZakaznikovi(): void
+    {
+        if (! $this->zakaznik_id) {
+            return;
+        }
+
+        $ids = $this->dalsiZarizeni()->pluck('zarizeni.id')->push($this->zarizeni_id)->filter()->all();
+        if ($ids !== []) {
+            Zarizeni::whereKey($ids)->whereNull('zakaznik_id')->update(['zakaznik_id' => $this->zakaznik_id]);
+        }
     }
 
     /** Zakázky odštěpené z této (zařízení vydaná dřív než zbytek). */
