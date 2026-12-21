@@ -20,6 +20,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -109,7 +110,52 @@ class ZakazkaForm
                     'seriove_cislo' => $data['seriove_cislo'] ?? null,
                 ])->id;
             })
+            ->editOptionForm(self::upravaZarizeniPole())
+            ->fillEditOptionActionFormUsing(fn (Get $get) => self::upravaZarizeniData($get('zarizeni_'.$n)))
+            ->updateOptionUsing(fn (array $data, Get $get) => self::ulozUpravuZarizeni($get('zarizeni_'.$n), $data))
             ->columnSpanFull();
+    }
+
+    /**
+     * Formulář úpravy vybraného zařízení (označení, kategorie, sériové číslo).
+     *
+     * @return array<int, Component>
+     */
+    private static function upravaZarizeniPole(): array
+    {
+        return [
+            TextInput::make('oznaceni')->label('Označení zařízení')->required()
+                ->placeholder('např. Xbox Series S – Xbox One S – bílá – model 1681'),
+            TextInput::make('seriove_cislo')->label('Sériové číslo'),
+            Select::make('kategorie')->label('Kategorie')
+                ->options(Platformy::HODNOTY)
+                ->searchable()->required(),
+        ];
+    }
+
+    /**
+     * Uložené údaje zařízení pro předvyplnění úpravy.
+     *
+     * @return array{oznaceni?: string, seriove_cislo?: ?string, kategorie?: ?string}
+     */
+    private static function upravaZarizeniData(mixed $id): array
+    {
+        $z = $id ? Zarizeni::find($id) : null;
+
+        return $z ? ['oznaceni' => $z->oznaceni, 'seriove_cislo' => $z->seriove_cislo, 'kategorie' => $z->kategorie ?: KatalogZarizeni::kategorieZNazvu((string) $z->oznaceni)] : [];
+    }
+
+    private static function ulozUpravuZarizeni(mixed $id, array $data): void
+    {
+        if (! $id) {
+            return;
+        }
+
+        Zarizeni::whereKey($id)->update([
+            'kategorie' => $data['kategorie'],
+            'oznaceni' => $data['oznaceni'],
+            'seriove_cislo' => $data['seriove_cislo'] ?? null,
+        ]);
     }
 
     /**
@@ -295,21 +341,9 @@ class ZakazkaForm
                                             ])->id;
                                         })
                                         ->getSelectedRecordUsing(fn ($state) => $state ? Zarizeni::find($state) : null)
-                                        ->editOptionForm([
-                                            Select::make('kategorie')->label('Kategorie')
-                                                ->options(Platformy::HODNOTY)
-                                                ->searchable()->required(),
-                                            TextInput::make('oznaceni')->label('Označení zařízení')->required()
-                                                ->placeholder('např. Xbox Series S – Xbox One S – bílá – model 1681'),
-                                            TextInput::make('seriove_cislo')->label('Sériové číslo'),
-                                        ])
-                                        ->updateOptionUsing(function (array $data, Get $get) {
-                                            Zarizeni::where('id', $get('zarizeni_id'))->update([
-                                                'kategorie' => $data['kategorie'],
-                                                'oznaceni' => $data['oznaceni'],
-                                                'seriove_cislo' => $data['seriove_cislo'] ?? null,
-                                            ]);
-                                        })
+                                        ->editOptionForm(self::upravaZarizeniPole())
+                                        ->fillEditOptionActionFormUsing(fn (Get $get) => self::upravaZarizeniData($get('zarizeni_id')))
+                                        ->updateOptionUsing(fn (array $data, Get $get) => self::ulozUpravuZarizeni($get('zarizeni_id'), $data))
                                         ->columnSpanFull(),
                                 ]),
                                 ...array_map(
