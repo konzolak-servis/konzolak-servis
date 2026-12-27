@@ -35,10 +35,9 @@
         @endif
     @endif
 
-    @if ($z->zaruka_mesice)
+    @if ($z->lhutaMesicu())
         <p style="margin:0 0 14px; font-size:13px; color:#6b7280;">
-            Záruka na provedenou opravu: <strong>{{ $z->zaruka_mesice }}</strong>
-            {{ $z->zaruka_mesice == 1 ? 'měsíc' : ($z->zaruka_mesice < 5 ? 'měsíce' : 'měsíců') }}.
+            Lhůta pro uplatnění vad opravy: <strong>{{ $z->lhutaText() }}</strong> od převzetí.
         </p>
     @endif
 

@@ -20,7 +20,7 @@
     <tr>
         <td width="50%">
             <div class="label">{{ $jeVykup ? 'Kupující (vykupující)' : 'Prodávající' }}</div>
-            <div class="val"><strong>{{ $firma->nazev }}</strong></div>
+            <div class="val"><strong>{{ \App\Support\Web::PODNIKATEL }} – {{ $firma->nazev }}</strong></div>
             <div>{{ trim(($firma->ulice ? $firma->ulice . ', ' : '') . trim(($firma->psc ?? '') . ' ' . ($firma->mesto ?? ''))) }}</div>
             @if ($firma->ico)<div>IČO: {{ $firma->ico }}</div>@endif
         </td>
@@ -95,7 +95,8 @@
         převzetí kupní ceny{{ $hotove ? ' v hotovosti' : '' }}. Kupující ověřil totožnost prodávajícího podle dokladu totožnosti.
     @elseif ($naDalku)
         Prodávající v inzerátu a komunikaci uvedl, že je vlastníkem zboží a je oprávněn je prodat. Doklad slouží jako
-        evidence nákupu a původu zboží; podpis prodávajícího se u nákupu na dálku nevyžaduje.
+        evidence nákupu a původu zboží.
+        @if ($o->protistrana_doklad)Kupující před nákupem zjistil totožnost prodávajícího podle dokladu č. {{ $o->protistrana_doklad }}.@endif
     @else
         Prodává se použité zboží ve stavu uvedeném výše; kupující byl se stavem seznámen.
         Odpovědnost prodávajícího za vady činí {{ $zaruka }} měsíců od převzetí

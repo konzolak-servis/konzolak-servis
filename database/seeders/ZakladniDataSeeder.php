@@ -22,11 +22,11 @@ class ZakladniDataSeeder extends Seeder
             'cislo_uctu' => '197127370/0600',
             'platce_dph' => false,
             'splatnost_dni' => 14,
-            'zaruka_mesice' => 3,
+            'zaruka_mesice' => 24,
             'pravni_text_servisni_list' => 'Zákazník bere na vědomí, že veškeré výše uvedené informace jsou uváděny jako předběžné a během servisního zásahu se mohou změnit. Prodávající neručí za možné vady HW a SW, které se projeví během servisního zásahu nebo následně a neprokazatelně s ním souvisí; to se týká zejména použitých zařízení. Prodávající nepřebírá odpovědnost za data ponechaná na médiích. Zálohování dat je v plné odpovědnosti zákazníka. Opravený výrobek se vydává na základě předložení originálu tohoto potvrzení.',
-            'pravni_text_protokol' => 'Zákazník tímto potvrzuje, že zboží přebírá ve stavu, v jakém jej do opravy předal, včetně kompletního příslušenství a vyměněných vadných součástí (neplatí u záruční opravy). Výrobek byl po opravě zákazníkovi (dle možností) předveden. Záruka na provedenou opravu je 3 měsíce.',
+            'pravni_text_protokol' => 'Zákazník tímto potvrzuje, že zboží přebírá ve stavu, v jakém jej do opravy předal, včetně kompletního příslušenství a vyměněných vadných součástí (neplatí u záruční opravy). Výrobek byl po opravě zákazníkovi (dle možností) předveden. Spotřebitel může vytknout vadu opravy, která se projeví do 24 měsíců od převzetí; s podnikatelem se sjednává lhůta 3 měsíce.',
             'pravni_text_faktura' => 'Faktura slouží zároveň jako daňový doklad. '
-                . 'Při platbě uvádějte variabilní symbol.',
+                .'Při platbě uvádějte variabilní symbol.',
             'pravni_text_nabidka' => 'Výrobek byl zákazníkovi (dle možností) předveden. Jedná se o nové díly. Záruka dle prodeje.',
         ]);
 

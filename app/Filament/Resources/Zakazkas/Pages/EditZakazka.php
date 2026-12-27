@@ -453,7 +453,6 @@ class EditZakazka extends EditRecord
                             'stav' => 'prijato',
                             'popis_zavady' => 'Reklamace zakázky '.$this->record->cislo
                                 ."\nPůvodní práce: ".($this->record->navrh_reseni_prace ?: '—'),
-                            'zaruka_mesice' => $this->record->zaruka_mesice,
                         ]);
 
                         $r->dalsiZarizeni()->attach($this->record->dalsiZarizeni->pluck('id')->all());

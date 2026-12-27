@@ -23,6 +23,8 @@ class Obchod extends Model
         'prodej_datum' => 'date',
         'prodano' => 'boolean',
         'protistrana_narozeni' => 'date',
+        'protistrana_rodne_cislo' => 'encrypted',
+        'protistrana_doklad_platnost' => 'date',
         'dukazy' => 'array',
         'prodej_na_dalku' => 'boolean',
         'vyrizeno' => 'boolean',
@@ -33,7 +35,7 @@ class Obchod extends Model
 
     public const ZPUSOBY_UHRADY = ['hotove' => 'Hotově', 'ucet' => 'Na účet'];
 
-    public const VYKUP_ZPUSOBY = ['osobne' => 'Osobně (občanka + podpis)', 'na_dalku' => 'Na dálku (Bazoš, Facebook… – bez podpisu)'];
+    public const VYKUP_ZPUSOBY = ['osobne' => 'Osobně (občanka + podpis)', 'na_dalku' => 'Na dálku (Bazoš, Facebook…)'];
 
     public const INZERCE = ['Bazoš', 'Facebook Marketplace', 'Vinted', 'Aukro', 'Sbazar', 'jiné'];
 

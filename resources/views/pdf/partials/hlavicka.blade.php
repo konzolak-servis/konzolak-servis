@@ -38,7 +38,7 @@
     @unless (! empty($skrytFirmaRadek))
         <tr>
             <td class="band-firma" colspan="2">
-                <strong>{{ $firma->nazev ?: 'Konzolák Zlín' }}</strong>&nbsp;·&nbsp;{!! implode(' &nbsp;·&nbsp; ', array_map('e', $kontakt)) !!}
+                <strong>{{ \App\Support\Web::PODNIKATEL }} – {{ $firma->nazev ?: 'Konzolák Zlín' }}</strong>&nbsp;·&nbsp;{!! implode(' &nbsp;·&nbsp; ', array_map('e', $kontakt)) !!}
             </td>
         </tr>
     @endunless

@@ -16,8 +16,8 @@
         <ul>
             <li><strong>Poptávka a oprava:</strong> jméno a příjmení, e-mail, telefon, případně adresa, popis závady,
                 typ, stav a výrobní číslo zařízení, cena opravy.</li>
-            <li><strong>Výkup zařízení:</strong> jméno a příjmení, adresa, datum narození, číslo dokladu totožnosti, kontakt,
-                údaje o zařízení včetně výrobního čísla a kupní cena; při výkupu na dálku také číslo účtu, inzerát
+            <li><strong>Výkup zařízení:</strong> jméno a příjmení, adresa, rodné číslo nebo datum narození, místo narození, pohlaví,
+                státní občanství, údaje o dokladu totožnosti (druh, číslo, kdo ho vydal a platnost), kontakt, údaje o zařízení včetně výrobního čísla a kupní cena; při výkupu na dálku také číslo účtu, inzerát
                 a naše komunikace.</li>
             <li><strong>Zápůjčka:</strong> jméno a příjmení, adresa, datum narození, kontakt, číslo dokladu totožnosti,
                 údaje o zapůjčeném zařízení, kauci a vyúčtování, případně fotografie stavu zařízení.</li>

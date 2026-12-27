@@ -4,16 +4,22 @@ namespace App\Filament\Pages;
 
 use App\Filament\Concerns\JenProAdmina;
 use App\Models\Firma;
+use App\Support\Eet\Eet;
+use App\Support\Eet\EetKlient;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Crypt;
 use UnitEnum;
 
 class NastaveniFirmy extends Page
@@ -65,7 +71,7 @@ class NastaveniFirmy extends Page
                             ->helperText('Nepovinné – když necháš prázdné, odhadne se z tvého jména.'),
                         Toggle::make('platce_dph')->label('Plátce DPH'),
                         TextInput::make('splatnost_dni')->label('Splatnost faktur (dní)')->numeric(),
-                        TextInput::make('zaruka_mesice')->label('Výchozí záruka (měsíců)')->numeric(),
+                        TextInput::make('zaruka_mesice')->label('Lhůta pro vady oprav – spotřebitel (měsíců)')->numeric()->minValue(12),
                     ]),
 
                 Section::make('EET 2.0 – evidence tržeb')
@@ -74,7 +80,7 @@ class NastaveniFirmy extends Page
                     ->columns(3)
                     ->schema([
                         Toggle::make('eet_aktivni')->label('Odesílat tržby do EET')->inline(false),
-                        \Filament\Forms\Components\Radio::make('eet_prostredi')->label('Prostředí')
+                        Radio::make('eet_prostredi')->label('Prostředí')
                             ->options(['produkce' => 'Ostré (produkce)', 'playground' => 'Testovací (playground)'])
                             ->default('playground'),
                         Toggle::make('eet_overeni')->label('Ověřovací režim')->inline(false)
@@ -84,9 +90,9 @@ class NastaveniFirmy extends Page
                         TextInput::make('eet_id_jednotky')->label('ID evidenční jednotky')->numeric()
                             ->helperText('Číslo provozovny z DIS+ (končí 1–4).'),
                         TextInput::make('eet_id_pokl')->label('Označení pokladny')->maxLength(20)->default('1'),
-                        \Filament\Forms\Components\DatePicker::make('eet_od')->label('Evidovat příjmy od')->native(false)
+                        DatePicker::make('eet_od')->label('Evidovat příjmy od')->native(false)
                             ->default('2027-01-01')->helperText('Starší příjmy se neodesílají.'),
-                        \Filament\Forms\Components\FileUpload::make('eet_cert_soubor')->label('Pokladní certifikát (.p12)')
+                        FileUpload::make('eet_cert_soubor')->label('Pokladní certifikát (.p12)')
                             ->disk('local')->directory('eet')->visibility('private')
                             ->acceptedFileTypes(['application/x-pkcs12', 'application/octet-stream', '.p12', '.pfx'])
                             ->maxSize(64),
@@ -94,7 +100,7 @@ class NastaveniFirmy extends Page
                             ->password()->revealable()
                             ->placeholder('uložené – vyplň jen při změně')
                             ->dehydrated(fn ($state) => filled($state))
-                            ->dehydrateStateUsing(fn ($state) => \Illuminate\Support\Facades\Crypt::encryptString($state)),
+                            ->dehydrateStateUsing(fn ($state) => Crypt::encryptString($state)),
                     ])
                     ->footerActions([
                         Action::make('eet_test')->label('Otestovat spojení s EET')->icon('heroicon-o-signal')
@@ -126,23 +132,23 @@ class NastaveniFirmy extends Page
         $f = Firma::get();
 
         try {
-            $k = \App\Support\Eet\Eet::klient();
+            $k = Eet::klient();
             $r = $k->odeslat([
                 'eic_popl' => $f->eet_dic ?: (string) $k->eicCertifikatu(),
                 'id_jednotky' => (int) ($f->eet_id_jednotky ?: 11),
                 'id_pokl' => $f->eet_id_pokl ?: '1',
-                'porad_cis' => 'TEST/' . now()->format('YmdHis'),
-                'dat_trzby' => \App\Support\Eet\EetKlient::cas(now()),
+                'porad_cis' => 'TEST/'.now()->format('YmdHis'),
+                'dat_trzby' => EetKlient::cas(now()),
                 'celk_trzba' => 1.00,
             ], true, true);
 
-            $info = 'Certifikát: ' . $k->eicCertifikatu() . ', platný do ' . $k->platnostDo()?->format('d.m.Y')
-                . ($f->eet_dic && $f->eet_dic !== $k->eicCertifikatu() ? '. POZOR: DIČ v nastavení se neshoduje s certifikátem!' : '')
-                . (! empty($r['varovani']) ? '. Varování: ' . collect($r['varovani'])->pluck('text')->implode('; ') : '');
+            $info = 'Certifikát: '.$k->eicCertifikatu().', platný do '.$k->platnostDo()?->format('d.m.Y')
+                .($f->eet_dic && $f->eet_dic !== $k->eicCertifikatu() ? '. POZOR: DIČ v nastavení se neshoduje s certifikátem!' : '')
+                .(! empty($r['varovani']) ? '. Varování: '.collect($r['varovani'])->pluck('text')->implode('; ') : '');
 
             $r['ok']
-                ? Notification::make()->success()->title('Spojení s EET funguje (' . ($f->eet_prostredi === 'produkce' ? 'ostré' : 'testovací') . ' prostředí)')->body($info)->persistent()->send()
-                : Notification::make()->danger()->title('EET odmítlo zkušební zprávu')->body(($r['chyba_kod'] ?? '') . ' ' . ($r['chyba_text'] ?? '') . '. ' . $info)->persistent()->send();
+                ? Notification::make()->success()->title('Spojení s EET funguje ('.($f->eet_prostredi === 'produkce' ? 'ostré' : 'testovací').' prostředí)')->body($info)->persistent()->send()
+                : Notification::make()->danger()->title('EET odmítlo zkušební zprávu')->body(($r['chyba_kod'] ?? '').' '.($r['chyba_text'] ?? '').'. '.$info)->persistent()->send();
         } catch (\Throwable $e) {
             Notification::make()->danger()->title('Test EET se nepodařil')->body($e->getMessage())->persistent()->send();
         }

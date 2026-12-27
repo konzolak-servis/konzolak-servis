@@ -272,7 +272,9 @@ class ZakazkaForm
                         TextInput::make('cislo')->label('Číslo zakázky')->disabled()->dehydrated(false)
                             ->placeholder('přiřadí se automaticky'),
                         Select::make('stav')->label('Stav')->options(Zakazka::STAVY)->default('prijato')->required()->live(),
-                        TextInput::make('zaruka_mesice')->label('Záruka (měsíců)')->numeric()->default(3),
+                        TextInput::make('zaruka_mesice')->label('Lhůta pro vady (měsíců)')->numeric()
+                            ->placeholder('doplní se podle zákazníka')
+                            ->helperText('Spotřebitel 24, firma 3. U použitého zařízení lze se spotřebitelem předem písemně sjednat 12.'),
 
                         Placeholder::make('_reklamace')
                             ->label('')
@@ -534,8 +536,9 @@ class ZakazkaForm
                     ->schema([
                         FileUpload::make('sken_dokladu')
                             ->label('Sken / fotka')
-                            ->disk('public')
+                            ->disk('local')
                             ->directory('skeny')
+                            ->visibility('private')
                             ->acceptedFileTypes(['application/pdf', 'image/*'])
                             ->maxSize(10240)
                             ->downloadable()

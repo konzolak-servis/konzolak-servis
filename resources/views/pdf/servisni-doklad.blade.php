@@ -60,9 +60,10 @@
 </table>
 
 <div class="upozorneni">
-    <b>Vyzvednutí:</b> Opravené zařízení bude vydáno pouze po předložení tohoto dokladu.
-    Servis neručí za data uložená na médiích – jejich zálohování je odpovědností zákazníka.
-    Nevyzvednuté zařízení bude po 6 měsících od výzvy k převzetí uskladněno na náklady zákazníka, případně prodáno.
+    <b>Vyzvednutí:</b> Opravené zařízení bude vydáno proti tomuto dokladu, při jeho ztrátě po ověření totožnosti.
+    Před předáním si zálohujte data.
+    Nevyzvedne-li zákazník zařízení po výzvě, upozorní ho servis na zamýšlený prodej a poskytne mu náhradní lhůtu nejméně
+    jeden měsíc; poté může zařízení prodat na jeho účet (§ 2609 obč. zák.).
 </div>
 
 @if ($firma->pravni_text_servisni_list)

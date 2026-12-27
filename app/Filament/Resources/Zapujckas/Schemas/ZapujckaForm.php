@@ -5,12 +5,16 @@ namespace App\Filament\Resources\Zapujckas\Schemas;
 use App\Filament\Resources\Zakazniks\Schemas\ZakaznikForm;
 use App\Models\Zakazka;
 use App\Models\Zapujcka;
+use App\Models\ZapujckaPolozka;
+use App\Models\ZapujcniZarizeni;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -31,7 +35,7 @@ class ZapujckaForm
                             ->helperText('Vrácení se zadává tlačítkem „Vrátit zápůjčku".'),
                         Select::make('zakazka_id')->label('K zakázce (nepovinné)')
                             ->options(fn () => Zakazka::with('zakaznik')->orderByDesc('id')->limit(300)->get()
-                                ->mapWithKeys(fn ($z) => [$z->id => $z->cislo . ' · ' . ($z->zakaznik?->nazev ?? '')])->all())
+                                ->mapWithKeys(fn ($z) => [$z->id => $z->cislo.' · '.($z->zakaznik?->nazev ?? '')])->all())
                             ->searchable()
                             ->live()
                             ->afterStateUpdated(function ($state, Get $get, $set) {
@@ -63,7 +67,7 @@ class ZapujckaForm
                         Radio::make('kauce_forma')->label('Kauce přijata')
                             ->options(['hotově' => 'Hotově', 'převodem' => 'Převodem'])->default('hotově')->inline(),
 
-                        \Filament\Forms\Components\Toggle::make('zdarma')->label('Zdarma po dobu opravy')
+                        Toggle::make('zdarma')->label('Zdarma po dobu opravy')
                             ->inline(false)->live()
                             ->helperText('Za zapůjčení se nic neúčtuje (zapne se samo při výběru zakázky).'),
                         TextInput::make('denni_sazba')->label('Cena za den (Po–Ne)')->numeric()->default(0)->suffix('Kč / den')
@@ -82,14 +86,14 @@ class ZapujckaForm
                     ->collapsible()
                     ->columns(2)
                     ->schema([
-                        \Filament\Forms\Components\FileUpload::make('fotky')->label('Při předání')
+                        FileUpload::make('fotky')->label('Při předání')
                             ->image()->multiple()->reorderable()->panelLayout('grid')
-                            ->disk('public')->directory('zapujcky')->visibility('public')
+                            ->disk('local')->directory('zapujcky')->visibility('private')
                             ->maxFiles(30)->maxSize(15360)->openable()->downloadable()
                             ->imageResizeMode('contain')->imageResizeTargetWidth('2000')->imageResizeTargetHeight('2000'),
-                        \Filament\Forms\Components\FileUpload::make('fotky_vraceni')->label('Při vrácení')
+                        FileUpload::make('fotky_vraceni')->label('Při vrácení')
                             ->image()->multiple()->reorderable()->panelLayout('grid')
-                            ->disk('public')->directory('zapujcky')->visibility('public')
+                            ->disk('local')->directory('zapujcky')->visibility('private')
                             ->maxFiles(30)->maxSize(15360)->openable()->downloadable()
                             ->imageResizeMode('contain')->imageResizeTargetWidth('2000')->imageResizeTargetHeight('2000')
                             ->visible(fn ($record) => $record?->stav === 'vraceno'),
@@ -109,13 +113,13 @@ class ZapujckaForm
                             ->schema([
                                 Select::make('zapujcni_zarizeni_id')->label('Ze seznamu zařízení k zápůjčce')
                                     ->columnSpanFull()
-                                    ->options(fn ($state) => \App\Models\ZapujcniZarizeni::volne($state ? (int) $state : null)
+                                    ->options(fn ($state) => ZapujcniZarizeni::volne($state ? (int) $state : null)
                                         ->orderBy('nazev')->get()->mapWithKeys(fn ($d) => [$d->id => $d->popisek])->all())
                                     ->searchable()
                                     ->live()
                                     ->placeholder('vyber volné zařízení, nebo vyplň ručně níže')
                                     ->afterStateUpdated(function ($state, $set, Get $get) {
-                                        if (! $state || ! ($d = \App\Models\ZapujcniZarizeni::find($state))) {
+                                        if (! $state || ! ($d = ZapujcniZarizeni::find($state))) {
                                             return;
                                         }
                                         $set('nazev', $d->nazev);
@@ -126,19 +130,19 @@ class ZapujckaForm
                                         $set('hodnota', $d->hodnota);
                                         // doporučená kauce = součet kaucí vybraných zařízení (jen když ji ještě nikdo nezměnil ručně)
                                         $ids = collect($get('../../polozky'))->pluck('zapujcni_zarizeni_id')->filter()->push($state)->unique();
-                                        $soucet = (float) \App\Models\ZapujcniZarizeni::whereKey($ids)->sum('kauce');
+                                        $soucet = (float) ZapujcniZarizeni::whereKey($ids)->sum('kauce');
                                         if ($soucet > 0 && (float) $get('../../kauce') < $soucet) {
                                             $set('../../kauce', $soucet);
                                         }
                                         foreach (['denni_sazba', 'vikend_cely'] as $pole) {
-                                            $sazba = (float) \App\Models\ZapujcniZarizeni::whereKey($ids)->sum($pole);
-                                            if ($sazba > 0 && (float) $get('../../' . $pole) < $sazba) {
-                                                $set('../../' . $pole, $sazba);
+                                            $sazba = (float) ZapujcniZarizeni::whereKey($ids)->sum($pole);
+                                            if ($sazba > 0 && (float) $get('../../'.$pole) < $sazba) {
+                                                $set('../../'.$pole, $sazba);
                                             }
                                         }
                                     }),
                                 TextInput::make('nazev')->label('Zařízení')->required()->columnSpan(2)
-                                    ->datalist(fn () => \App\Models\ZapujckaPolozka::query()->distinct()->orderBy('nazev')->pluck('nazev')->all()),
+                                    ->datalist(fn () => ZapujckaPolozka::query()->distinct()->orderBy('nazev')->pluck('nazev')->all()),
                                 TextInput::make('seriove_cislo')->label('Sériové číslo'),
                                 TextInput::make('hodnota')->label('Hodnota')->numeric()->suffix('Kč')
                                     ->helperText('Pro případ ztráty / poškození.'),

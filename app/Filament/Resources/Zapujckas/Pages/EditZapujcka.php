@@ -3,13 +3,21 @@
 namespace App\Filament\Resources\Zapujckas\Pages;
 
 use App\Filament\Resources\Zapujckas\ZapujckaResource;
+use App\Http\Controllers\TiskController;
+use App\Mail\ZapujckaDokumenty;
+use App\Models\Zapujcka;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Schemas\Components\Fieldset;
+use Illuminate\Support\Facades\Mail;
 
 class EditZapujcka extends EditRecord
 {
@@ -25,7 +33,7 @@ class EditZapujcka extends EditRecord
                 ->tooltip('Protokol o vrácení + vyúčtování kauce – pro zákazníka a pro servis v jednom PDF')
                 ->visible(fn () => $this->record->stav === 'vraceno')
                 ->url(fn () => $this->record->tiskUrl('sada-vraceni'))->openUrlInNewTab(),
-            \Filament\Actions\ActionGroup::make([
+            ActionGroup::make([
                 Action::make('protokol')->label('Předávací protokol')->icon('heroicon-o-document-text')
                     ->url(fn () => $this->record->tiskUrl('protokol'))->openUrlInNewTab(),
                 Action::make('kauce')->label('Doklad o přijetí kauce')->icon('heroicon-o-banknotes')
@@ -44,7 +52,7 @@ class EditZapujcka extends EditRecord
                 ->label('Poslat e-mailem')
                 ->icon('heroicon-o-envelope')
                 ->color('info')
-                ->modalHeading(fn () => 'Poslat zákazníkovi ' . ($this->record->stav === 'vraceno' ? 'protokol o vrácení' : 'předávací protokol'))
+                ->modalHeading(fn () => 'Poslat zákazníkovi '.($this->record->stav === 'vraceno' ? 'protokol o vrácení' : 'předávací protokol'))
                 ->modalSubmitActionLabel('Odeslat')
                 ->schema(fn () => [
                     TextInput::make('email')->label('Odeslat na e-mail')->email()->required()
@@ -53,20 +61,20 @@ class EditZapujcka extends EditRecord
                 ])
                 ->action(function (array $data) {
                     $z = $this->record->fresh(['zakaznik', 'zakazka', 'polozky']);
-                    $tisk = new \App\Http\Controllers\TiskController;
+                    $tisk = new TiskController;
                     $prilohy = $z->stav === 'vraceno'
                         ? [
-                            'vraceni-zarizeni-' . $z->cislo . '.pdf' => $tisk->zapujckaVraceni($z)->getContent(),
-                            'vyuctovani-kauce-' . $z->cislo . '.pdf' => $tisk->zapujckaVyuctovani($z)->getContent(),
+                            'vraceni-zarizeni-'.$z->cislo.'.pdf' => $tisk->zapujckaVraceni($z)->getContent(),
+                            'vyuctovani-kauce-'.$z->cislo.'.pdf' => $tisk->zapujckaVyuctovani($z)->getContent(),
                         ]
                         : array_filter([
-                            'predavaci-protokol-' . $z->cislo . '.pdf' => $tisk->zapujckaProtokol($z)->getContent(),
-                            'prijem-kauce-' . $z->cislo . '.pdf' => (float) $z->kauce > 0 ? $tisk->zapujckaKauce($z)->getContent() : null,
+                            'predavaci-protokol-'.$z->cislo.'.pdf' => $tisk->zapujckaProtokol($z)->getContent(),
+                            'prijem-kauce-'.$z->cislo.'.pdf' => (float) $z->kauce > 0 ? $tisk->zapujckaKauce($z)->getContent() : null,
                         ]);
 
                     try {
-                        \Illuminate\Support\Facades\Mail::to(trim($data['email']))->send(new \App\Mail\ZapujckaDokumenty($z, $prilohy));
-                        Notification::make()->success()->title('Odesláno na ' . trim($data['email']))->send();
+                        Mail::to(trim($data['email']))->send(new ZapujckaDokumenty($z, $prilohy));
+                        Notification::make()->success()->title('Odesláno na '.trim($data['email']))->send();
                     } catch (\Throwable $e) {
                         Notification::make()->danger()->title('E-mail se nepodařilo odeslat')->body($e->getMessage())->send();
                     }
@@ -77,7 +85,7 @@ class EditZapujcka extends EditRecord
                 ->icon('heroicon-o-arrow-uturn-left')
                 ->color('success')
                 ->visible(fn () => $this->record->stav === 'zapujceno')
-                ->modalHeading(fn () => 'Vrácení zápůjčky ' . $this->record->cislo)
+                ->modalHeading(fn () => 'Vrácení zápůjčky '.$this->record->cislo)
                 ->modalSubmitActionLabel('Potvrdit vrácení')
                 ->schema(fn () => array_merge(
                     [
@@ -87,21 +95,21 @@ class EditZapujcka extends EditRecord
                         TextInput::make('poplatek')->label('Nájemné (vč. případného prodlení)')->numeric()->suffix('Kč')->minValue(0)
                             ->default(fn () => $this->record->vypocetPoplatku(now()->toDateString()))
                             ->visible(fn () => ! $this->record->zdarma && ((float) $this->record->denni_sazba > 0 || $this->record->maVikendovyTarif()))
-                            ->helperText(fn ($get) => $this->record->pocetDni($get('datum') ?: null) . ' ' . \App\Models\Zapujcka::dnu($this->record->pocetDni($get('datum') ?: null)) . ': '
-                                . collect($this->record->rozpisPoplatku($get('datum') ?: null))
-                                    ->map(fn ($r) => $r['popis'] . ' à ' . number_format($r['sazba'], 0, ',', ' ') . ' Kč')->implode(', ')
-                                . (($pr = $this->record->dnyProdleni($get('datum') ?: null)) > 0 ? ' – z toho prodlení ' . $pr . ' ' . \App\Models\Zapujcka::dnu($pr) . ' po termínu' : '')
-                                . '. Strhne se z kauce, zapíše se jako příjem. Můžeš upravit.'),
+                            ->helperText(fn ($get) => $this->record->pocetDni($get('datum') ?: null).' '.Zapujcka::dnu($this->record->pocetDni($get('datum') ?: null)).': '
+                                .collect($this->record->rozpisPoplatku($get('datum') ?: null))
+                                    ->map(fn ($r) => $r['popis'].' à '.number_format($r['sazba'], 0, ',', ' ').' Kč')->implode(', ')
+                                .(($pr = $this->record->dnyProdleni($get('datum') ?: null)) > 0 ? ' – z toho prodlení '.$pr.' '.Zapujcka::dnu($pr).' po termínu' : '')
+                                .'. Strhne se z kauce, zapíše se jako příjem. Můžeš upravit.'),
                     ],
-                    $this->record->polozky->map(fn ($p) => TextInput::make('stav_' . $p->id)
-                        ->label('Stav: ' . $p->nazev . ($p->seriove_cislo ? ' (SN ' . $p->seriove_cislo . ')' : ''))
+                    $this->record->polozky->map(fn ($p) => TextInput::make('stav_'.$p->id)
+                        ->label('Stav: '.$p->nazev.($p->seriove_cislo ? ' (SN '.$p->seriove_cislo.')' : ''))
                         ->default('v pořádku, kompletní'))->all(),
                     [
-                        \Filament\Schemas\Components\Fieldset::make('Srážky z kauce (náhrada škody)')
+                        Fieldset::make('Srážky z kauce (náhrada škody)')
                             ->columns(3)
-                            ->schema(collect(\App\Models\Zapujcka::DRUHY_SRAZEK)->flatMap(fn ($nazev, $druh) => [
-                                TextInput::make('srazka_' . $druh)->label($nazev)->numeric()->minValue(0)->suffix('Kč')->placeholder('0'),
-                                TextInput::make('popis_' . $druh)->label('Popis')->columnSpan(2)
+                            ->schema(collect(Zapujcka::DRUHY_SRAZEK)->flatMap(fn ($nazev, $druh) => [
+                                TextInput::make('srazka_'.$druh)->label($nazev)->numeric()->minValue(0)->suffix('Kč')->placeholder('0'),
+                                TextInput::make('popis_'.$druh)->label('Popis')->columnSpan(2)
                                     ->placeholder(match ($druh) {
                                         'poskozeni' => 'např. prasklý kryt, nefunkční HDMI port',
                                         'prislusenstvi' => 'např. chybí HDMI kabel',
@@ -109,13 +117,13 @@ class EditZapujcka extends EditRecord
                                         default => 'důvod',
                                     }),
                             ])->values()->all()),
-                        \Filament\Forms\Components\Radio::make('forma')->label('Vyrovnání (vrácení kauce / doplatek)')
+                        Radio::make('forma')->label('Vyrovnání (vrácení kauce / doplatek)')
                             ->options(['hotově' => 'Hotově', 'převodem' => 'Převodem'])
                             ->default(fn () => $this->record->kauce_forma ?: 'hotově')->inline(),
                         Textarea::make('poznamka')->label('Poznámka k vrácení')->rows(2),
-                        \Filament\Forms\Components\FileUpload::make('fotky_vraceni')->label('Fotky při vrácení')
+                        FileUpload::make('fotky_vraceni')->label('Fotky při vrácení')
                             ->image()->multiple()->panelLayout('grid')
-                            ->disk('public')->directory('zapujcky')->visibility('public')
+                            ->disk('local')->directory('zapujcky')->visibility('private')
                             ->maxFiles(30)->maxSize(15360)
                             ->imageResizeMode('contain')->imageResizeTargetWidth('2000')->imageResizeTargetHeight('2000')
                             ->helperText('Hlavně poškození a chybějící příslušenství.'),
@@ -124,12 +132,12 @@ class EditZapujcka extends EditRecord
                 ->action(function (array $data) {
                     $stavy = [];
                     foreach ($this->record->polozky as $p) {
-                        $stavy[$p->id] = $data['stav_' . $p->id] ?? null;
+                        $stavy[$p->id] = $data['stav_'.$p->id] ?? null;
                     }
                     $srazky = [];
-                    foreach (array_keys(\App\Models\Zapujcka::DRUHY_SRAZEK) as $druh) {
-                        if ((float) ($data['srazka_' . $druh] ?? 0) > 0) {
-                            $srazky[] = ['druh' => $druh, 'popis' => $data['popis_' . $druh] ?? null, 'castka' => (float) $data['srazka_' . $druh]];
+                    foreach (array_keys(Zapujcka::DRUHY_SRAZEK) as $druh) {
+                        if ((float) ($data['srazka_'.$druh] ?? 0) > 0) {
+                            $srazky[] = ['druh' => $druh, 'popis' => $data['popis_'.$druh] ?? null, 'castka' => (float) $data['srazka_'.$druh]];
                         }
                     }
                     $this->record->vratit($data['datum'], 0, null, $data['poznamka'] ?? null, $stavy,
@@ -141,9 +149,9 @@ class EditZapujcka extends EditRecord
                     $z = $this->record->fresh();
                     Notification::make()->success()->title('Zápůjčka vrácena')
                         ->body(($z->doplatek() > 0
-                            ? 'Zákazník doplácí: ' . number_format($z->doplatek(), 0, ',', ' ') . ' Kč.'
-                            : 'Vrátit zákazníkovi: ' . number_format($z->vracenaKauce(), 0, ',', ' ') . ' Kč.')
-                            . ' Vytiskni protokol o vrácení a vyúčtování kauce k podpisu (2×).')
+                            ? 'Zákazník doplácí: '.number_format($z->doplatek(), 0, ',', ' ').' Kč.'
+                            : 'Vrátit zákazníkovi: '.number_format($z->vracenaKauce(), 0, ',', ' ').' Kč.')
+                            .' Vytiskni protokol o vrácení a vyúčtování kauce k podpisu (2×).')
                         ->persistent()->send();
                     $this->redirect(ZapujckaResource::getUrl('edit', ['record' => $this->record]));
                 }),

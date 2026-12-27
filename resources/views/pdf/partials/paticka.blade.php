@@ -1,8 +1,8 @@
 {{-- Patička dokumentu – mPDF ji vykreslí vždy u spodního okraje stránky --}}
 @php
     // Hlavní firemní razítko + podpis nad levým (firemním) podpisovým řádkem na všech dokladech.
-    $razitkoSoubor = public_path('images/razitko.png');
-    $podpisSoubor  = public_path('images/podpis.png');
+    $razitkoSoubor = resource_path('images/razitko.png');
+    $podpisSoubor  = resource_path('images/podpis.png');
     $zobrazitRazitko = ! empty($podpisL) && is_file($razitkoSoubor);
 @endphp
 <htmlpagefooter name="paticka">
@@ -32,7 +32,7 @@
         @if (! empty($gdprText))
             <div class="meta">{{ $gdprText }}</div>
         @elseif (! empty($gdpr))
-            <div class="meta">Osobní údaje zpracováváme pro účely servisu dle nařízení GDPR; podrobnosti na vyžádání.</div>
+            <div class="meta">Osobní údaje zpracováváme pro účely servisu dle nařízení GDPR; podrobnosti na www.konzolak.com.</div>
         @endif
     </div>
 </htmlpagefooter>

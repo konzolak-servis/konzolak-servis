@@ -109,7 +109,7 @@ class ObchodForm
                 Section::make(fn (Get $get) => $get('typ') === 'prodej' ? 'Kupující' : 'Prodávající')
                     ->description(fn (Get $get) => $get('typ') === 'prodej' ? null
                         : ($get('vykup_zpusob') === 'na_dalku'
-                            ? 'Nákup na dálku: podpis nejde – původ dolož inzerátem, komunikací a platbou na účet prodávajícího.'
+                            ? 'Nákup na dálku: totožnost prodávajícího musíš zjistit před nákupem i tady (§ 31 odst. 4 živnostenského zákona). Bez ní nekupuj. Původ dolož inzerátem, komunikací a platbou na účet.'
                             : 'Osobní výkup: ověř občanku a údaje opiš (kopii nedělej). Prodávající podepíše doklad o výkupu.'))
                     ->columns(3)
                     ->schema([
@@ -119,16 +119,38 @@ class ObchodForm
                             ->visible(fn (Get $get) => $get('typ') === 'vykup')
                             ->columnSpanFull(),
                         TextInput::make('protistrana_jmeno')->label('Jméno a příjmení')
+                            ->required(fn (Get $get, string $operation) => $get('typ') === 'vykup' && $operation === 'create')
                             ->helperText(fn (Get $get) => $get('vykup_zpusob') === 'na_dalku' ? 'Jak je uvedeno u inzerátu / na účtu.' : null),
                         TextInput::make('protistrana_kontakt')->label('Telefon / e-mail'),
-                        TextInput::make('protistrana_adresa')->label('Adresa')
+                        TextInput::make('protistrana_adresa')->label('Adresa pobytu')
+                            ->required(fn (Get $get, string $operation) => $get('typ') === 'vykup' && $operation === 'create')
                             ->visible(fn (Get $get) => $get('typ') === 'vykup'),
 
-                        // osobně
+                        // zákonná identifikace prodávajícího – osobně i na dálku
                         DatePicker::make('protistrana_narozeni')->label('Datum narození')->native(false)
-                            ->visible(fn (Get $get) => $get('typ') === 'vykup' && $get('vykup_zpusob') !== 'na_dalku'),
-                        TextInput::make('protistrana_doklad')->label('Číslo občanského průkazu')
-                            ->visible(fn (Get $get) => $get('typ') === 'vykup' && $get('vykup_zpusob') !== 'na_dalku'),
+                            ->required(fn (Get $get, string $operation) => $get('typ') === 'vykup' && $operation === 'create')
+                            ->visible(fn (Get $get) => $get('typ') === 'vykup'),
+                        TextInput::make('protistrana_rodne_cislo')->label('Rodné číslo')
+                            ->helperText('Zákon ho vyžaduje, pokud bylo přiděleno. Ukládá se šifrovaně a netiskne se.')
+                            ->visible(fn (Get $get) => $get('typ') === 'vykup'),
+                        TextInput::make('protistrana_misto_narozeni')->label('Místo narození')
+                            ->required(fn (Get $get, string $operation) => $get('typ') === 'vykup' && $operation === 'create')
+                            ->visible(fn (Get $get) => $get('typ') === 'vykup'),
+                        Select::make('protistrana_pohlavi')->label('Pohlaví')->options(['muž' => 'Muž', 'žena' => 'Žena'])
+                            ->required(fn (Get $get, string $operation) => $get('typ') === 'vykup' && $operation === 'create')
+                            ->visible(fn (Get $get) => $get('typ') === 'vykup'),
+                        TextInput::make('protistrana_obcanstvi')->label('Státní občanství')->default('Česká republika')
+                            ->required(fn (Get $get, string $operation) => $get('typ') === 'vykup' && $operation === 'create')
+                            ->visible(fn (Get $get) => $get('typ') === 'vykup'),
+                        TextInput::make('protistrana_doklad')->label('Druh a číslo dokladu totožnosti')->placeholder('OP 123456789')
+                            ->required(fn (Get $get, string $operation) => $get('typ') === 'vykup' && $operation === 'create')
+                            ->visible(fn (Get $get) => $get('typ') === 'vykup'),
+                        TextInput::make('protistrana_doklad_vydal')->label('Doklad vydal')
+                            ->required(fn (Get $get, string $operation) => $get('typ') === 'vykup' && $operation === 'create')
+                            ->visible(fn (Get $get) => $get('typ') === 'vykup'),
+                        DatePicker::make('protistrana_doklad_platnost')->label('Platnost dokladu do')->native(false)
+                            ->required(fn (Get $get, string $operation) => $get('typ') === 'vykup' && $operation === 'create')
+                            ->visible(fn (Get $get) => $get('typ') === 'vykup'),
 
                         // na dálku
                         Select::make('inzerat_platforma')->label('Kde nakoupeno')
@@ -141,7 +163,7 @@ class ObchodForm
                         FileUpload::make('dukazy')->label('Důkazy: screenshot inzerátu, konverzace, potvrzení platby')
                             ->multiple()->panelLayout('grid')->columnSpan(2)
                             ->acceptedFileTypes(['image/*', 'application/pdf'])
-                            ->disk('public')->directory('bazar-doklady')->visibility('public')
+                            ->disk('local')->directory('bazar-doklady')->visibility('private')
                             ->maxFiles(20)->maxSize(10240)->openable()->downloadable()
                             ->visible(fn (Get $get) => $get('typ') === 'vykup' && $get('vykup_zpusob') === 'na_dalku'),
 

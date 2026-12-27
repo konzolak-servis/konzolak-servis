@@ -16,9 +16,8 @@
                 <div class="label" style="margin-top:2mm">Datum vyřízení</div>
                 <div class="val">{{ $z->datum_vyrizeni->format('d.m.Y') }}</div>
             @endif
-            <div class="label" style="margin-top:2mm">Záruka</div>
-            <div class="val">{{ $z->zaruka_mesice }}
-                {{ $z->zaruka_mesice == 1 ? 'měsíc' : ($z->zaruka_mesice < 5 ? 'měsíce' : 'měsíců') }}</div>
+            <div class="label" style="margin-top:2mm">Lhůta pro vady opravy</div>
+            <div class="val">{{ $z->lhutaText() }}</div>
         </td>
     </tr>
 </table>

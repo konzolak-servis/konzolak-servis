@@ -92,7 +92,7 @@ class ZakazkasTable
                     ->query(fn ($query) => $query
                         ->whereIn('stav', Zakazka::STAVY_ZAPLACENO)
                         ->whereNotNull('datum_vyrizeni')
-                        ->whereRaw('DATE_ADD(datum_vyrizeni, INTERVAL COALESCE(zaruka_mesice, 0) MONTH) >= CURDATE()')),
+                        ->whereRaw("DATE_ADD(COALESCE(datum_vydani, datum_vyrizeni), INTERVAL (CASE WHEN COALESCE(zaruka_mesice, 0) < 12 AND NOT EXISTS (SELECT 1 FROM zakaznici WHERE zakaznici.id = zakazky.zakaznik_id AND zakaznici.typ = 'firma') THEN 24 ELSE COALESCE(zaruka_mesice, 0) END) MONTH) >= CURDATE()")),
             ])
             ->defaultSort('datum_prijeti', 'desc')
             ->recordActions([

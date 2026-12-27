@@ -20,7 +20,7 @@
 
 @if ($z->zarukaDo())
     <div class="muted" style="margin-top:-1mm;font-size:8pt">
-        Záruka na provedenou opravu do <strong>{{ $z->zarukaDo()->format('d. m. Y') }}</strong>.
+        Odpovědnost za vady provedené opravy do <strong>{{ $z->zarukaDo()->format('d. m. Y') }}</strong>.
     </div>
 @endif
 

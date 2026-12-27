@@ -190,11 +190,11 @@ class Zakazka extends Model
         static::creating(function (Zakazka $z) {
             $z->cislo ??= Cisla::dalsi('zakazka', 'SL');
             $z->datum_prijeti ??= now()->toDateString();
-            $z->zaruka_mesice ??= (int) (Firma::get()->zaruka_mesice ?: 3);
         });
 
         // Hotovo / Vydáno = zakázka je vyřízená: doplň datum vyřízení (od něj se počítá záruka a datum příjmu)
         static::saving(function (Zakazka $z) {
+            $z->zaruka_mesice ??= $z->vychoziLhutaMesicu(); // prázdné pole = podle typu zákazníka
             $z->cena_dopravy ??= 0; // prázdné pole ve formuláři – sloupec nesmí být NULL
 
             if (in_array($z->stav, self::STAVY_HOTOVO, true) && ! $z->datum_vyrizeni) {
@@ -298,10 +298,48 @@ class Zakazka extends Model
         }
     }
 
-    /** Datum konce záruky (datum vyřízení + záruční měsíce). */
+    /** Lhůta pro vady opravy u podnikatele (smluvní). */
+    public const LHUTA_PODNIKATEL = 3;
+
+    /** Zákonná lhůta pro vady opravy u spotřebitele (§ 2615 a § 2165 obč. zák.). */
+    public const LHUTA_SPOTREBITEL = 24;
+
+    /** Nejkratší lhůta, kterou lze se spotřebitelem sjednat u použité věci (§ 2168 obč. zák.). */
+    public const LHUTA_SPOTREBITEL_MIN = 12;
+
+    /** Lhůta pro novou zakázku podle toho, zda je zákazník podnikatel, nebo spotřebitel. */
+    public function vychoziLhutaMesicu(): int
+    {
+        if ($this->zakaznik?->typ === 'firma') {
+            return self::LHUTA_PODNIKATEL;
+        }
+
+        $nastaveno = (int) Firma::get()->zaruka_mesice;
+
+        return $nastaveno >= self::LHUTA_SPOTREBITEL_MIN ? $nastaveno : self::LHUTA_SPOTREBITEL;
+    }
+
+    /** Platná lhůta v měsících. Kratší než zákonné minimum je vůči spotřebiteli neúčinná, platí tedy 24 měsíců. */
+    public function lhutaMesicu(): int
+    {
+        $mesice = (int) $this->zaruka_mesice;
+
+        return $this->zakaznik?->typ !== 'firma' && $mesice < self::LHUTA_SPOTREBITEL_MIN
+            ? self::LHUTA_SPOTREBITEL
+            : $mesice;
+    }
+
+    public function lhutaText(): string
+    {
+        $mesice = $this->lhutaMesicu();
+
+        return $mesice.' '.($mesice === 1 ? 'měsíc' : ($mesice >= 2 && $mesice <= 4 ? 'měsíce' : 'měsíců'));
+    }
+
+    /** Konec lhůty pro vady opravy; běží od převzetí zákazníkem, před vydáním se počítá od vyřízení. */
     public function zarukaDo(): ?Carbon
     {
-        return $this->datum_vyrizeni?->copy()->addMonthsNoOverflow($this->zaruka_mesice ?: 0);
+        return ($this->datum_vydani ?? $this->datum_vyrizeni)?->copy()->addMonthsNoOverflow($this->lhutaMesicu());
     }
 
     public function vZaruce(): bool

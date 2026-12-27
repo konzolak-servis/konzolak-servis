@@ -6,8 +6,8 @@ use App\Models\Pristup;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -45,7 +45,7 @@ class PristupForm
             Section::make('Doklad')
                 ->schema([
                     FileUpload::make('doklad_soubor')->label('Smlouva / faktura / doklad')
-                        ->disk('public')->directory('pristupy')
+                        ->disk('local')->directory('pristupy')->visibility('private')
                         ->acceptedFileTypes(['application/pdf', 'image/*'])
                         ->maxSize(10240)->downloadable()->openable(),
                 ]),
