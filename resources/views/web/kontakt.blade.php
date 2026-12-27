@@ -29,7 +29,7 @@
             @include('web.partials.mista')
 
             @if($firma->ulice)
-                <p style="margin-top:1rem;color:#5b6472">Zásilky posílejte na:
+                <p style="margin-top:1rem;color:var(--muted)">Zásilky posílejte na:
                     <strong>{{ $firma->nazev }}, {{ $firma->ulice }}, {{ trim(($firma->psc ?? '').' '.($firma->mesto ?? '')) }}</strong></p>
             @endif
         </div>

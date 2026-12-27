@@ -48,7 +48,7 @@
         <p class="cenik-pozn" style="margin-top:1.5rem">
             Ceník obsahuje nejběžnější opravy. Nenašli jste, co hledáte? Ozvěte se. Při opravě více závad na jednom zařízení
             cenu spočítám individuálně (součet použitých dílů a práce). Ceny jsou orientační, změna cen vyhrazena.
-            Na provedenou práci se vztahuje odpovědnost za vady dle zákona (u spotřebitele 24 měsíců, u starších zařízení 12 měsíců;
+            Na provedenou práci se vztahuje odpovědnost za vady dle zákona (u spotřebitele 24 měsíců, není-li předem výslovně ujednáno jinak;
             u firem smluvně 3 měsíce). Podrobnosti v <a href="{{ route('web.pravni', 'reklamacni-rad') }}">reklamačním řádu</a>.
         </p>
 

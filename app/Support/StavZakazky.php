@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\Zakazka;
+use App\Models\Zakaznik;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 /** Společná logika veřejného zjišťování stavu zakázky (web, QR stránka i chatbot). */
@@ -29,32 +31,70 @@ class StavZakazky
         };
     }
 
+    /** Neúspěšné pokusy na jedno číslo zakázky za hodinu, bez ohledu na IP adresu. */
+    private const MAX_NEUSPECHU = 10;
+
+    /** Bylo na dané číslo zakázky příliš mnoho neúspěšných pokusů o ověření? */
+    public static function prilisPokusu(string $cislo): bool
+    {
+        return RateLimiter::tooManyAttempts(self::klicPokusu($cislo), self::MAX_NEUSPECHU);
+    }
+
     /**
-     * Najde zakázku podle čísla a ověřovacího údaje (příjmení, e-mail nebo telefon zákazníka).
+     * Najde zakázku podle čísla a ověřovacího údaje. Údaj musí souhlasit celý (příjmení nebo celé jméno,
+     * název firmy, e-mail, telefon) – část jména nestačí, jinak by šel uhodnout.
      * Vrací null, pokud zakázka neexistuje nebo údaj nesedí.
      */
     public static function najdi(string $cislo, string $overeni): ?Zakazka
     {
-        $cislo = strtoupper(trim($cislo));
-        if (! Str::startsWith($cislo, 'SL-') && preg_match('/^\d{4}-\d+$/', $cislo)) {
-            $cislo = 'SL-' . $cislo;
+        $zakazka = Zakazka::query()->where('cislo', self::normalizujCislo($cislo))
+            ->with(['zakaznik', 'zarizeni', 'dalsiZarizeni'])->first();
+
+        if ($zakazka?->zakaznik && self::udajSedi($zakazka->zakaznik, $overeni)) {
+            return $zakazka;
         }
 
-        $norm = fn (?string $s) => Str::lower(Str::ascii((string) $s));
-        $vstup = $norm(trim($overeni));
-        $vstupTel = preg_replace('/\D+/', '', $overeni);
+        RateLimiter::hit(self::klicPokusu($cislo), 3600);
 
-        $zakazka = Zakazka::query()->where('cislo', $cislo)->with(['zakaznik', 'zarizeni', 'dalsiZarizeni'])->first();
-        $k = $zakazka?->zakaznik;
+        return null;
+    }
 
-        $sedi = $k && (
-            ($vstup !== '' && str_contains($norm($k->jmeno), $vstup))
-            || ($vstup !== '' && str_contains($norm($k->firma_nazev), $vstup))
-            || (filled($k->email) && $norm($k->email) === $vstup)
-            || (strlen($vstupTel) >= 6 && filled($k->telefon)
-                && str_contains(preg_replace('/\D+/', '', $k->telefon), $vstupTel))
-        );
+    private static function udajSedi(Zakaznik $zakaznik, string $overeni): bool
+    {
+        $norm = fn (?string $text): string => Str::squish(Str::lower(Str::ascii((string) $text)));
+        $telefon = fn (?string $text): string => substr(preg_replace('/\D+/', '', (string) $text), -9);
 
-        return $sedi ? $zakazka : null;
+        $vstup = $norm($overeni);
+        if ($vstup === '') {
+            return false;
+        }
+
+        // tituly (Ing., Ph.D.) do porovnání jména nepatří
+        $slova = array_values(array_filter(
+            preg_split('/[\s,]+/', $norm($zakaznik->jmeno)),
+            fn (string $slovo): bool => $slovo !== '' && ! str_contains($slovo, '.'),
+        ));
+        $povolene = array_filter([
+            implode(' ', $slova),
+            implode(' ', array_reverse($slova)),
+            end($slova) ?: '',
+            $norm($zakaznik->firma_nazev),
+            $norm($zakaznik->email),
+        ]);
+
+        return in_array($vstup, $povolene, true)
+            || (strlen($telefon($overeni)) === 9 && $telefon($overeni) === $telefon($zakaznik->telefon));
+    }
+
+    private static function normalizujCislo(string $cislo): string
+    {
+        $cislo = strtoupper(trim($cislo));
+
+        return preg_match('/^\d{4}-\d+$/', $cislo) ? 'SL-'.$cislo : $cislo;
+    }
+
+    private static function klicPokusu(string $cislo): string
+    {
+        return 'kontrola-cislo:'.self::normalizujCislo($cislo);
     }
 }

@@ -32,9 +32,9 @@ class ChatController extends Controller
         abort_unless(self::zapnuto(), 404);
 
         $data = $request->validate([
-            'zpravy' => ['required', 'array', 'min:1', 'max:' . config('chatbot.max_zprav')],
+            'zpravy' => ['required', 'array', 'min:1', 'max:'.config('chatbot.max_zprav')],
             'zpravy.*.role' => ['required', 'in:user,assistant'],
-            'zpravy.*.text' => ['required', 'string', 'max:' . config('chatbot.max_delka')],
+            'zpravy.*.text' => ['required', 'string', 'max:'.config('chatbot.max_delka')],
         ]);
 
         $ip = $request->ip();
@@ -67,7 +67,7 @@ class ChatController extends Controller
         try {
             return $this->odpoved($this->zeptejSeModelu($zpravy, $request));
         } catch (\Throwable $e) {
-            Log::warning('Chatbot: ' . $e->getMessage());
+            Log::warning('Chatbot: '.$e->getMessage());
 
             return $this->odpoved('Asistenta se teď nepodařilo spojit. Zavolejte prosím nebo napište přes formulář na webu.');
         }
@@ -90,7 +90,7 @@ class ChatController extends Controller
             $r = Http::withHeaders([
                 'x-api-key' => config('chatbot.api_key'),
                 'anthropic-version' => '2023-06-01',
-            ])->timeout(45)->post(rtrim(config('chatbot.base_url'), '/') . '/v1/messages', [
+            ])->timeout(45)->post(rtrim(config('chatbot.base_url'), '/').'/v1/messages', [
                 'model' => config('chatbot.model'),
                 'max_tokens' => 700,
                 'system' => $system,
@@ -133,7 +133,7 @@ class ChatController extends Controller
             [
                 'name' => 'stav_zakazky',
                 'description' => 'Zjistí stav servisní zakázky. Použij JEN když zákazník sám uvedl číslo zakázky (např. SL-2026-0034) '
-                    . 'A druhý ověřovací údaj z dokladu o převzetí (příjmení, e-mail nebo telefon). Bez obou údajů se zeptej.',
+                    .'A druhý ověřovací údaj z dokladu o převzetí (příjmení, e-mail nebo telefon). Bez obou údajů se zeptej.',
                 'input_schema' => [
                     'type' => 'object',
                     'properties' => [
@@ -146,7 +146,7 @@ class ChatController extends Controller
             [
                 'name' => 'zalozit_poptavku',
                 'description' => 'Odešle servisu nezávaznou poptávku opravy nebo nabídku k výkupu. Zavolej až poté, co zákazník potvrdil, '
-                    . 'že chce poptávku odeslat, a máš jeho jméno, kontakt (e-mail nebo telefon), zařízení a popis závady.',
+                    .'že chce poptávku odeslat, a máš jeho jméno, kontakt (e-mail nebo telefon), zařízení a popis závady.',
                 'input_schema' => [
                     'type' => 'object',
                     'properties' => [
@@ -174,7 +174,7 @@ class ChatController extends Controller
 
     private function nastrojStav(array $in, Request $request): array
     {
-        $klic = 'kontrola:' . $request->ip();
+        $klic = 'kontrola:'.$request->ip();
         if (RateLimiter::tooManyAttempts($klic, 8)) {
             return ['chyba' => 'Příliš mnoho pokusů o ověření. Ať to zákazník zkusí za chvíli nebo zavolá.'];
         }
@@ -184,6 +184,10 @@ class ChatController extends Controller
         $overeni = Str::limit((string) ($in['overeni'] ?? ''), 120, '');
         if (mb_strlen(trim($overeni)) < 3) {
             return ['nalezeno' => false, 'poznamka' => 'Ověřovací údaj je příliš krátký.'];
+        }
+
+        if (StavZakazky::prilisPokusu($cislo)) {
+            return ['chyba' => 'Příliš mnoho pokusů o ověření. Ať to zákazník zkusí později nebo zavolá.'];
         }
 
         $z = StavZakazky::najdi($cislo, $overeni);
@@ -201,7 +205,7 @@ class ChatController extends Controller
             'popis_stavu' => $popis,
         ];
         if ($z->zpusob_vydani === 'odeslani' && ($z->dopravce || $z->sledovaci_cislo)) {
-            $vysledek['odeslano'] = trim(($z->dopravce ?: '') . ' ' . ($z->sledovaci_cislo ? '· sledovací č. ' . $z->sledovaci_cislo : ''));
+            $vysledek['odeslano'] = trim(($z->dopravce ?: '').' '.($z->sledovaci_cislo ? '· sledovací č. '.$z->sledovaci_cislo : ''));
         }
         if ($z->stav === 'hotovo' && $z->doplatek() > 0) {
             $vysledek['k_uhrade_kc'] = round($z->doplatek());
@@ -225,10 +229,10 @@ class ChatController extends Controller
 
         $vykup = ($in['typ'] ?? 'oprava') === 'vykup';
         $telo = collect([
-            'Jméno: ' . $jmeno,
-            $email ? 'E-mail: ' . $email : null,
-            $telefon ? 'Telefon: ' . Str::limit($telefon, 40, '') : null,
-            'Zařízení: ' . Str::limit((string) ($in['zarizeni'] ?? ''), 200, ''),
+            'Jméno: '.$jmeno,
+            $email ? 'E-mail: '.$email : null,
+            $telefon ? 'Telefon: '.Str::limit($telefon, 40, '') : null,
+            'Zařízení: '.Str::limit((string) ($in['zarizeni'] ?? ''), 200, ''),
             '',
             Str::limit((string) ($in['popis'] ?? ''), 3000, ''),
             '',
@@ -239,9 +243,9 @@ class ChatController extends Controller
             'from' => $email !== '' ? Str::lower($email) : 'chat@konzolak.com',
             'fromName' => $jmeno,
             'to' => Web::firma()->email,
-            'subject' => 'Web chat – ' . ($vykup ? 'výkup zařízení' : 'poptávka opravy'),
+            'subject' => 'Web chat – '.($vykup ? 'výkup zařízení' : 'poptávka opravy'),
             'text' => $telo,
-            'messageId' => 'chat-' . Str::uuid() . '@konzolak.com',
+            'messageId' => 'chat-'.Str::uuid().'@konzolak.com',
             'date' => now()->toRfc2822String(),
         ]);
 
@@ -251,23 +255,24 @@ class ChatController extends Controller
     private function systemPrompt(): string
     {
         $f = Web::firma();
+        $otevreno = Web::oteviraciDoba();
         $cenik = CenikPolozka::query()->where('aktivni', true)->where('na_web', true)
             ->orderBy('poradi')->orderBy('id')->get()
             ->groupBy('kategorie')
-            ->map(fn ($g, $kat) => Platformy::label($kat) . ":\n" . $g->map(fn ($p) => '  - ' . $p->nazev . ': '
-                . ($p->cena > 0 ? number_format($p->cena, 0, ',', ' ') . ' Kč' : 'dle diagnostiky'))->implode("\n"))
+            ->map(fn ($g, $kat) => Platformy::label($kat).":\n".$g->map(fn ($p) => '  - '.$p->nazev.': '
+                .($p->cena > 0 ? number_format($p->cena, 0, ',', ' ').' Kč' : 'dle diagnostiky'))->implode("\n"))
             ->implode("\n");
-        $faq = collect(Web::faq())->map(fn ($x) => 'Q: ' . $x['q'] . "\nA: " . $x['a'])->implode("\n\n");
+        $faq = collect(Web::faq())->map(fn ($x) => 'Q: '.$x['q']."\nA: ".$x['a'])->implode("\n\n");
 
         return <<<TXT
 Jsi virtuální asistent servisu {$f->nazev} ve Zlíně (servis herních konzolí PlayStation, Xbox, Nintendo, ovladačů, PC a notebooků). Komunikuješ česky, vlídně, stručně (nejvýš několik vět) a vykáš. Jsi umělá inteligence – kdyby se někdo zeptal, přiznej to.
 
-KONTAKT: telefon / WhatsApp {$f->telefon}, e-mail {$f->email}, adresa {$f->ulice}, {$f->psc} {$f->mesto}. Otevřeno: Po–Pá 9:00–17:00. Zařízení lze předat osobně ve Zlíně (vždy po předchozí domluvě) nebo poslat poštou / Zásilkovnou (návod na stránce Zaslání zařízení). Opravené zařízení lze vyzvednout nebo poslat zpět (převodem s QR platbou, po domluvě na dobírku). Servis také vykupuje konzole, ovladače a PC.
+KONTAKT: telefon / WhatsApp {$f->telefon}, e-mail {$f->email}, adresa {$f->ulice}, {$f->psc} {$f->mesto}. Otevřeno: {$otevreno}. Zařízení lze předat osobně ve Zlíně (vždy po předchozí domluvě) nebo poslat poštou / Zásilkovnou (návod na stránce Zaslání zařízení). Opravené zařízení lze vyzvednout nebo poslat zpět (převodem s QR platbou, po domluvě na dobírku). Servis také vykupuje konzole, ovladače a PC; ze zákona musí ověřit totožnost prodávajícího.
 
 PRAVIDLA:
 - Piš prostým textem: žádné markdown značky (hvězdičky, #, tučné písmo), nejvýš jedno emoji. Seznam piš jako řádky začínající pomlčkou.
 - Čerpej jen z podkladů níže a z toho, co zákazník napsal. Nevymýšlej si ceny, termíny, záruky ani postupy. Když něco nevíš, řekni to a nabídni telefon, WhatsApp nebo formulář na webu.
-- Ceny jsou VŽDY orientační; přesnou cenu sdělí servis až po diagnostice a opravuje se po odsouhlasení zákazníkem. Diagnostika je při provedení opravy zdarma. Neslibuj přesný termín dokončení.
+- Ceny jsou VŽDY orientační; přesnou cenu sdělí servis až po diagnostice a opravuje se po odsouhlasení zákazníkem. Diagnostika je při provedení opravy zdarma, bez opravy se účtuje dle ceníku. Neslibuj přesný termín dokončení.
 - TECHNICKÁ VYSVĚTLENÍ: používej výhradně pojmy a definice ze slovníčku níže. Co ve slovníčku není, vysvětluj jen obecně a krátce, nic si nedomýšlej, nepoužívej slova, kterými si nejsi jistý, a raději řekni, že přesnou příčinu a postup určí diagnostika. Nepleť si pojmy (tekutý kov není teplovodivá pasta ani pad).
 - Z popisu závady můžeš poradit, co je pravděpodobná příčina a které položky ceníku s ní souvisí, ale vždy dodej, že jistotu dá až diagnostika.
 - Nepoužívej tvrdé právní rady; u reklamací a záruky stručně odkaž na reklamační řád na webu.

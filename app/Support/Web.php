@@ -12,6 +12,12 @@ use Illuminate\Support\Facades\Cache;
  */
 class Web
 {
+    /** Jméno podnikatele zapsané v živnostenském rejstříku (značka „Konzolák Zlín" jím není). */
+    public const PODNIKATEL = 'Zdeněk Gřešek';
+
+    /** Datum účinnosti právních stránek – změnit při každé úpravě jejich textu. */
+    public const PRAVNI_UCINNOST = '28. 12. 2026';
+
     /** Celkový počet unikátních návštěv webu pro patičku (z cache, obnova po 10 minutách). */
     public static function pocetNavstev(): int
     {
@@ -22,6 +28,16 @@ class Web
     public static function firma(): Firma
     {
         return Firma::get();
+    }
+
+    /** Označení provozovatele pro patičku a právní stránky. */
+    public static function provozovatel(): string
+    {
+        $firma = self::firma();
+
+        return self::PODNIKATEL
+            .($firma->ico ? ', IČO '.$firma->ico : '')
+            .' ('.($firma->nazev ?: 'Konzolák Zlín').')';
     }
 
     /** Telefon ve tvaru pro odkaz tel: / wa.me (jen číslice, s předvolbou). */
@@ -35,17 +51,17 @@ class Web
             return $tel;
         }
 
-        return '420' . ltrim($tel, '0');
+        return '420'.ltrim($tel, '0');
     }
 
     /** Pilíře důvěry pod hero sekcí. */
     public static function duvera(): array
     {
         return [
-            ['ikona' => 'bolt', 'titulek' => 'Opravy bez čekání',
+            ['ikona' => 'bolt', 'titulek' => 'Rychlé vyřízení',
                 'text' => 'Běžné závady zpravidla vyřídím během několika dnů.'],
-            ['ikona' => 'search', 'titulek' => 'Diagnostika zdarma',
-                'text' => 'Při provedení opravy neplatíte za diagnostiku nic.'],
+            ['ikona' => 'search', 'titulek' => 'Diagnostika při opravě zdarma',
+                'text' => 'Když opravu odmítnete, účtuji diagnostiku podle ceníku.'],
             ['ikona' => 'pin', 'titulek' => 'Osobně ve Zlíně i poštou',
                 'text' => 'Přineste zařízení osobně, nebo pošlete Zásilkovnou či poštou.'],
             ['ikona' => 'tag', 'titulek' => 'Cena předem odsouhlasená',
@@ -68,7 +84,7 @@ class Web
             ['cislo' => 5, 'titulek' => 'Oprava',
                 'text' => 'Běžné závady zpravidla zvládnu během několika dnů. Průběh sledujete online přes Kontrolu zakázky.'],
             ['cislo' => 6, 'titulek' => 'Vrácení a doklad',
-                'text' => 'Opravené zařízení vydám osobně, nebo ho zabalím a pošlu zpět. Dostanete servisní protokol se zárukou.'],
+                'text' => 'Opravené zařízení vydám osobně, nebo ho zabalím a pošlu zpět. Dostanete servisní protokol.'],
         ];
     }
 
@@ -93,8 +109,8 @@ class Web
         $tel = self::telMezinarodne();
 
         return [
-            'tel' => $tel ? 'tel:+' . $tel : null,
-            'whatsapp' => $tel ? 'https://wa.me/' . $tel : null,
+            'tel' => $tel ? 'tel:+'.$tel : null,
+            'whatsapp' => $tel ? 'https://wa.me/'.$tel : null,
             'messenger' => 'https://m.me/Konzolak.Zlin',
         ];
     }
@@ -102,7 +118,7 @@ class Web
     /** Otevírací doba (stejná jako ve strukturovaných datech pro Google). */
     public static function oteviraciDoba(): string
     {
-        return 'Po–Pá 9:00–17:00';
+        return 'Po–Pá 9:00–13:00 a 15:00–17:00';
     }
 
     /**
@@ -209,7 +225,7 @@ class Web
         return [
             'facebook' => [
                 'nazev' => 'Facebook',
-                'url' => self::facebookUrl() . '/reviews',
+                'url' => self::facebookUrl().'/reviews',
                 'procento' => 100,
                 'pocet' => 5,
                 'popis' => '5 recenzí · 140 sledujících',
@@ -235,9 +251,9 @@ class Web
                 'datum' => '12. listopadu 2026',
                 'datum_iso' => '2026-11-12',
                 'text' => 'Dnes mi přišel ovladač od tohohle chlapíka. Cítím jako svoji povinnost dát světu '
-                    . 'vědět, jak to dopadlo, protože tenhle pán nejenom ví, co dělá, on má k tomu ještě '
-                    . 'skvělé ceny a slušné jednání. Mohu jen doporučit! …ještě jednou děkuji za vaši '
-                    . 'práci, jsem spokojen!',
+                    .'vědět, jak to dopadlo, protože tenhle pán nejenom ví, co dělá, on má k tomu ještě '
+                    .'skvělé ceny a slušné jednání. Mohu jen doporučit! …ještě jednou děkuji za vaši '
+                    .'práci, jsem spokojen!',
             ],
             [
                 'zdroj' => 'facebook',
@@ -245,8 +261,8 @@ class Web
                 'datum' => '10. září 2025',
                 'datum_iso' => '2025-09-10',
                 'text' => 'Driftoval mě ovladač k PS5, oprava proběhla naprosto v pořádku, ráno dovezeno '
-                    . 'a odpoledne jsem měl ovladač zpět. Ještě jednou díky, velká spokojenost, '
-                    . 'určitě servis doporučuji.',
+                    .'a odpoledne jsem měl ovladač zpět. Ještě jednou díky, velká spokojenost, '
+                    .'určitě servis doporučuji.',
             ],
             [
                 'zdroj' => 'facebook',
@@ -254,7 +270,7 @@ class Web
                 'datum' => '7. září 2023',
                 'datum_iso' => '2023-09-07',
                 'text' => 'Oprava DualShocku PS4 – top rychlost, cca za 22 hodin opravený. '
-                    . 'Max spokojenost, doporučuji všem.',
+                    .'Max spokojenost, doporučuji všem.',
             ],
             [
                 'zdroj' => 'facebook',
@@ -262,7 +278,7 @@ class Web
                 'datum' => '4. května 2023',
                 'datum_iso' => '2023-05-04',
                 'text' => 'Můžu jen doporučit, rychlá a kvalitní práce. Vyčištěná konzole '
-                    . 'a sestavený počítač, vše v pořádku.',
+                    .'a sestavený počítač, vše v pořádku.',
             ],
             [
                 'zdroj' => 'facebook',
@@ -270,7 +286,7 @@ class Web
                 'datum' => '3. května 2023',
                 'datum_iso' => '2023-05-03',
                 'text' => 'Každoroční čištění konzole, oprava notebooku – vždy vše v naprostém '
-                    . 'pořádku a hlavně rychle. Můžu doporučit.',
+                    .'pořádku a hlavně rychle. Můžu doporučit.',
             ],
         ];
     }
@@ -282,13 +298,13 @@ class Web
             ['q' => 'Kolik stojí oprava?',
                 'a' => 'Orientační ceny běžných úkonů najdete v ceníku. Přesnou cenu řeknu až po diagnostice a opravuji vždy až po vašem odsouhlasení.'],
             ['q' => 'Platí se diagnostika?',
-                'a' => 'Pokud opravu provedu, diagnostiku neúčtuji. Pokud se oprava nevyplatí nebo ji odmítnete, může být účtován jen čas diagnostiky (řekneme si předem).'],
+                'a' => 'Pokud opravu provedu, diagnostiku neúčtuji. Pokud se oprava nevyplatí nebo ji odmítnete, účtuji diagnostiku podle ceníku.'],
             ['q' => 'Jak dlouho oprava trvá?',
                 'a' => 'Běžné opravy zvládnu řádově do několika dnů. Pokud je potřeba objednat díl, dám vědět předem.'],
             ['q' => 'Jakou mám záruku na opravu?',
-                'a' => 'U spotřebitele se práva z vad uplatňují v zákonné lhůtě 24 měsíců od převzetí opravené věci (u oprav starších zařízení 12 měsíců). U firemních zákazníků je smluvní lhůta 3 měsíce. Reklamace se vyřizuje do 30 dnů.'],
+                'a' => 'Spotřebitel může reklamovat vadu opravy, která se projeví do 24 měsíců od převzetí. Kratší doba platí, jen pokud si ji předem výslovně ujednáme. Reklamaci vyřídím do 30 dnů. Podrobnosti najdete v reklamačním řádu.'],
             ['q' => 'Přijdu o data v zařízení?',
-                'a' => 'Snažím se data zachovat, ale za data uložená na discích a paměťových kartách nemůžu ručit. Před předáním si prosím vše zálohujte.'],
+                'a' => 'Snažím se data zachovat, ale u některých oprav nelze jejich ztrátu vyloučit. Před předáním si prosím vše zálohujte.'],
             ['q' => 'Můžu zařízení poslat poštou?',
                 'a' => 'Ano. Zabalte ho do dostatečné výplně, přiložte popis závady a kontakt (telefon, e-mail) a pošlete Zásilkovnou nebo poštou. Adresu najdete v kontaktech.'],
             ['q' => 'Opravujete i konzole koupené v bazaru?',
@@ -296,7 +312,7 @@ class Web
             ['q' => 'Půjčujete konzole?',
                 'a' => 'Ano – PlayStation 5 a ovladače na den nebo celý víkend, za vratnou kauci. Po dobu opravy vám podle dostupnosti půjčím náhradní konzoli zdarma. Podrobnosti a ceník najdete na stránce Zápůjčka konzolí.'],
             ['q' => 'Vykupujete staré konzole?',
-                'a' => 'Připravuji – výkup a prodej použitých konzolí bude na webu brzy. Zatím se domluvíme individuálně telefonicky.'],
+                'a' => 'Ano – konzole, ovladače i počítače, funkční i nefunkční. Pošlete popis přes stránku Výkup zařízení. Ze zákona musím před výkupem ověřit totožnost prodávajícího, vezměte si proto doklad totožnosti.'],
         ];
     }
 }

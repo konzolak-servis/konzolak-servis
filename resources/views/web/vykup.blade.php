@@ -28,8 +28,21 @@
                 <div class="kroky__i"><div class="kroky__n">2</div><h3>Dostanete nabídku</h3>
                     <p>Ozvu se s orientační cenou. Nic vás nezavazuje.</p></div>
                 <div class="kroky__i"><div class="kroky__n">3</div><h3>Předání a platba</h3>
-                    <p>Osobně ve Zlíně, nebo poštou. Po zkontrolování zařízení platím hotově či převodem.</p></div>
+                    <p>Nejlépe osobně ve Zlíně, vezměte si doklad totožnosti. Zaslání poštou je možné jen po domluvě,
+                        jak ověřím vaši totožnost. Po kontrole zařízení a podpisu dokladu o výkupu platím hotově či převodem.</p></div>
             </div>
+
+            <h3 style="margin-top:1.6rem">Podmínky výkupu</h3>
+            <ul class="prose">
+                <li>Před výkupem musím podle § 31 odst. 4 živnostenského zákona ověřit vaši totožnost a vést evidenci
+                    vykoupeného zboží. Údaje z dokladu opíšu, kopii nedělám. Bez ověření zařízení vykoupit nemohu.</li>
+                <li>Prodat mi můžete jen zařízení, které je vaše a není kradené, zastavené ani na splátky s výhradou vlastnictví.</li>
+                <li>Vykupuji jen od osob starších 18 let.</li>
+                <li>Před předáním odhlaste své účty a smažte osobní data.</li>
+                <li>Kupní smlouva vzniká až dohodou o ceně po kontrole zařízení. O výkupu dostanete doklad.</li>
+            </ul>
+            <p class="cenik-pozn">Jak nakládám s údaji, najdete
+                v <a href="{{ route('web.pravni', 'ochrana-osobnich-udaju') }}">zásadách ochrany osobních údajů</a>.</p>
         </div>
 
         <div id="poptavka">

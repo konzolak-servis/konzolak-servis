@@ -25,7 +25,7 @@
         @endif
         <div class="stats">
             <a href="{{ route('web.reference') }}" style="text-decoration:none;color:inherit;display:block">
-                <b>100 %</b><span>doporučuje na Facebooku</span>
+                <b>100 %</b><span>doporučuje na Facebooku ({{ \App\Support\Web::zdrojeRecenzi()['facebook']['pocet'] }} recenzí)</span>
             </a>
             <div><b>PS · Xbox</b><span>Nintendo, PC i ovladače</span></div>
             <div><b>Zlín</b><span>osobně i poštou po ČR</span></div>
@@ -102,9 +102,8 @@
     <div class="wrap grid grid--2" style="align-items:center">
         <div>
             <h2>O mně</h2>
-            <p>Jsem {{ $firma->nazev ?? 'Konzolák Zlín' }} – servis herních konzolí, notebooků a PC ve Zlíně.
-                Dělám to poctivě a osobně: zařízení projde jen mýma rukama, o ceně i postupu se domluvíme předem.</p>
-            <p style="color:#8a8578"><em>(Delší text a fotky dílny doplníme.)</em></p>
+            <p>Jmenuji se {{ \App\Support\Web::PODNIKATEL }} a provozuji {{ $firma->nazev ?? 'Konzolák Zlín' }} – servis herních
+                konzolí, notebooků a PC. Dělám to poctivě a osobně: zařízení projde jen mýma rukama, o ceně i postupu se domluvíme předem.</p>
             <a class="btn btn--dark btn--sm" href="{{ route('web.o-nas') }}">Více o servisu</a>
         </div>
         <div class="card">

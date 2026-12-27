@@ -21,7 +21,7 @@
         <div>
             <h2>Osobní předání ve Zlíně</h2>
             @include('web.partials.mista')
-            <p style="margin-top:.8rem;color:#5b6472">Volejte prosím vždy předem – ať mám zařízení
+            <p style="margin-top:.8rem;color:var(--muted)">Volejte prosím vždy předem – ať mám zařízení
                 připravené a jsem na místě.</p>
         </div>
         <div>
@@ -43,19 +43,19 @@
         <h2>Cena, diagnostika a odsouhlasení</h2>
         <p>Uvedené ceny jsou orientační a během servisního zásahu se mohou upřesnit.
             Přesnou cenu sdělím po diagnostice a opravu provedu až po vašem odsouhlasení
-            (e-mailem nebo telefonicky). Provedu-li opravu, diagnostiku neúčtuji.</p>
+            (e-mailem nebo telefonicky). Provedu-li opravu, diagnostiku neúčtuji;
+            když ji odmítnete, účtuji diagnostiku podle ceníku.</p>
 
         <h2>Odpovědnost za vady provedené opravy</h2>
-        <p>Je-li objednatel spotřebitel, může práva z vadného plnění uplatnit v zákonné lhůtě
-            24 měsíců od převzetí opravené věci; u oprav použitých nebo starších zařízení činí
-            tato lhůta 12 měsíců. Je-li objednatel podnikatel, činí lhůta pro uplatnění vad
-            3 měsíce od převzetí. Reklamace se vyřizuje do 30 dnů. Podrobnosti najdete
+        <p>Spotřebitel může vytknout vadu opravy, která se projeví do 24 měsíců od převzetí; kratší
+            doba platí, jen pokud si ji předem výslovně ujednáme. S podnikateli sjednávám lhůtu 3 měsíce.
+            Reklamaci vyřídím do 30 dnů. Podrobnosti najdete
             v <a href="{{ route('web.pravni', 'reklamacni-rad') }}">reklamačním řádu</a>.</p>
 
         <h2>Data v zařízení</h2>
-        <p>Snažím se data zachovat, ale za data uložená na discích a paměťových kartách nemohu
-            ručit. Před předáním si prosím vše zálohujte. Opravené zařízení vydávám proti
-            předložení originálu dokladu o převzetí.</p>
+        <p>Snažím se data zachovat, ale u některých oprav nelze jejich ztrátu vyloučit.
+            Před předáním si prosím vše zálohujte. Opravené zařízení vydávám proti
+            dokladu o převzetí nebo po ověření totožnosti.</p>
     </div>
 </section>
 @endsection

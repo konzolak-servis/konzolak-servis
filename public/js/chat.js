@@ -123,7 +123,7 @@
         'Něco nefunguje? Zeptej se mě!',
         'Konzole hučí nebo se sama vypíná? Poradím!',
         'Chceš znát orientační cenu opravy? Napiš model.',
-        'Stav zakázky ti zjistím – stačí číslo zakázky.',
+        'Stav zakázky ti zjistím – stačí číslo zakázky a příjmení.',
         'Driftuje ovladač? Tohle znám, zeptej se.',
         'Nemáš čas jezdit? Poradím, jak zařízení poslat poštou.',
         'Kupuju i staré konzole a ovladače – nabídni mi je.',
@@ -132,10 +132,9 @@
     function utisitPozdrav() {
         try { localStorage.setItem('ks_chat_teaser_do', String(Date.now() + 24 * 3600 * 1000)); } catch (e) {}
     }
-    var klid = false, idx = 0;
+    var klid = false, idx = Math.floor(Math.random() * POZDRAVY.length);
     try {
         klid = Date.now() < Number(localStorage.getItem('ks_chat_teaser_do') || 0);
-        idx = Number(localStorage.getItem('ks_chat_teaser_i') || 0) % POZDRAVY.length;
     } catch (e) {}
 
     function ukazPozdrav(pocet) {
@@ -144,7 +143,6 @@
         var txt = teaser.querySelector('span');
         if (txt) { txt.textContent = POZDRAVY[idx % POZDRAVY.length]; }
         idx = (idx + 1) % POZDRAVY.length;
-        try { localStorage.setItem('ks_chat_teaser_i', String(idx)); } catch (e) {}
         teaser.hidden = false;
         // restart animace, aby bublina pokaždé „vyskočila"
         teaser.style.animation = 'none'; void teaser.offsetWidth; teaser.style.animation = '';

@@ -12,7 +12,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', ($F->nazev ?? 'Konzolák Zlín') . ' – servis herních konzolí a PC ve Zlíně')</title>
-    <meta name="description" content="@yield('desc', 'Servis a opravy herních konzolí PlayStation, Xbox, Nintendo a PC ve Zlíně. Diagnostika zdarma, cena předem odsouhlasená.')">
+    <meta name="description" content="@yield('desc', 'Servis a opravy herních konzolí PlayStation, Xbox, Nintendo a PC ve Zlíně. Diagnostika při opravě zdarma, cena předem odsouhlasená.')">
     <meta name="robots" content="@yield('robots', 'index,follow')">
     <meta property="og:title" content="@yield('title', $F->nazev ?? 'Konzolák Zlín')">
     <meta property="og:type" content="website">
@@ -21,7 +21,7 @@
     <link rel="icon" type="image/png" sizes="512x512" href="/images/konzolak-icon.png">
     <link rel="apple-touch-icon" href="/images/konzolak-icon.png">
     <link rel="stylesheet" href="{{ asset('css/fonts.css') }}?v=1">
-    <link rel="stylesheet" href="{{ asset('css/web.css') }}?v=34">
+    <link rel="stylesheet" href="{{ asset('css/web.css') }}?v=35">
 
     {{-- Strukturovaná data pro Google (Knowledge Panel, místní vyhledávání) – na každé stránce.
          Hodnocení/recenze jsou navíc jen na stránce Reference, kde jsou vidět i jako text
@@ -44,12 +44,12 @@
                 'postalCode' => $F->psc ?: null,
                 'addressCountry' => 'CZ',
             ],
-            'openingHoursSpecification' => [[
+            'openingHoursSpecification' => array_map(fn (array $cas) => [
                 '@type' => 'OpeningHoursSpecification',
                 'dayOfWeek' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-                'opens' => '09:00',
-                'closes' => '17:00',
-            ]],
+                'opens' => $cas[0],
+                'closes' => $cas[1],
+            ], [['09:00', '13:00'], ['15:00', '17:00']]),
         ];
     @endphp
     <script type="application/ld+json">{!! json_encode($schemaFirmy, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>
@@ -57,6 +57,7 @@
     @stack('head')
 </head>
 <body>
+<a class="skip" href="#obsah">Přejít na obsah</a>
 @if($nahledWebu)
 <div class="preview-bar">
     <span>Náhled webu – zatím nezveřejněno</span>
@@ -76,7 +77,7 @@
         <a href="{{ route('web.home') }}" class="hdr__logo">
             <img src="/images/konzolak-logo-print.png" alt="{{ $F->nazev ?? 'Konzolák Zlín' }}">
         </a>
-        <button class="navtoggle" aria-label="Menu" aria-expanded="false">☰</button>
+        <button class="navtoggle" aria-label="Menu" aria-controls="nav" aria-expanded="false">☰</button>
         <nav class="nav" id="nav">
             @php $r = request()->route()?->getName() ?? ''; @endphp
             <a href="{{ route('web.opravy') }}" @if(str_starts_with($r,'web.opravy')) aria-current="page" @endif>Opravujeme</a>
@@ -104,7 +105,9 @@
     </div>
 </header>
 
+<main id="obsah" tabindex="-1">
 @yield('body')
+</main>
 
 <footer class="ftr">
     <div class="wrap ftr__in">
@@ -139,7 +142,7 @@
         </div>
     </div>
     <div class="wrap ftr__legal">
-        Provozovatel: {{ $F->nazev ?? 'Konzolák Zlín' }}{{ $F->ico ? ', IČO ' . $F->ico : '' }}{{ ($F->platce_dph ?? false) ? '' : ', neplátce DPH' }}.
+        Provozovatel: {{ Web::provozovatel() }}{{ ($F->platce_dph ?? false) ? '' : ', neplátce DPH' }}.
         {{ $F->ulice ? $F->ulice . ', ' . trim(($F->psc ?? '') . ' ' . ($F->mesto ?? '')) . '.' : '' }}
         Podnikatel zapsaný v živnostenském rejstříku. Dozorový orgán: Česká obchodní inspekce (coi.gov.cz).
         <span class="ftr__navstevy">Návštěv webu: {{ number_format(Web::pocetNavstev(), 0, ',', ' ') }}</span>
@@ -171,7 +174,7 @@
         <span>Něco nefunguje? Zeptej se mě!</span>
         <button type="button" class="kc__teaser-x" aria-label="Zavřít">×</button>
     </div>
-    <button type="button" class="kc__fab" aria-expanded="false" aria-controls="ks-chat-panel">
+    <button type="button" class="kc__fab" aria-label="Zeptat se AI asistenta" aria-expanded="false" aria-controls="ks-chat-panel">
         <span class="kc__avatar" data-mascot></span><span class="kc__fab-txt">Zeptat se asistenta</span>
     </button>
     <section class="kc__panel" id="ks-chat-panel" role="dialog" aria-label="AI asistent" hidden>
@@ -189,7 +192,7 @@
         </form>
     </section>
 </div>
-<script src="{{ asset('js/chat.js') }}?v=12" defer></script>
+<script src="{{ asset('js/chat.js') }}?v=13" defer></script>
 @endif
 <script src="{{ asset('js/web.js') }}?v=3"></script>
 </body>

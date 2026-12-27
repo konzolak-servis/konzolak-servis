@@ -3,14 +3,13 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
-use App\Models\Zakazka;
 use App\Support\QrPlatba;
+use App\Support\StavZakazky;
 use App\Support\Web;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 
 class KontrolaController extends Controller
 {
@@ -27,17 +26,21 @@ class KontrolaController extends Controller
             'web' => ['nullable', 'size:0'], // honeypot
         ], [], ['cislo' => 'číslo zakázky', 'overeni' => 'příjmení, e-mail nebo telefon']);
 
-        $klic = 'kontrola:' . $request->ip();
+        $klic = 'kontrola:'.$request->ip();
         if (RateLimiter::tooManyAttempts($klic, 8)) {
             return back()->withInput()->with('chyba', 'Příliš mnoho pokusů. Zkuste to za chvíli znovu.');
         }
         RateLimiter::hit($klic, 60);
 
-        $zakazka = \App\Support\StavZakazky::najdi($data['cislo'], $data['overeni']);
+        if (StavZakazky::prilisPokusu($data['cislo'])) {
+            return back()->withInput()->with('chyba', 'Příliš mnoho pokusů. Zkuste to později nebo zavolejte.');
+        }
+
+        $zakazka = StavZakazky::najdi($data['cislo'], $data['overeni']);
 
         if (! $zakazka) {
             return back()->withInput()->with('chyba',
-                'Zakázku se nepodařilo najít. Zkontrolujte číslo zakázky a druhý údaj (příjmení, e-mail nebo telefon) podle dokladu o převzetí.');
+                'Zakázku se nepodařilo najít. Zkontrolujte číslo zakázky a druhý údaj (celé příjmení, e-mail nebo telefon) podle dokladu o převzetí.');
         }
 
         return redirect()->route('verejne.stav', [

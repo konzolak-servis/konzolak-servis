@@ -24,7 +24,7 @@
 
         <form class="form" method="POST" action="{{ route('web.kontrola.najdi') }}">
             @csrf
-            <div class="hp"><label>Nevyplňujte<input type="text" name="web" tabindex="-1" autocomplete="off"></label></div>
+            <div class="hp" aria-hidden="true"><label>Nevyplňujte<input type="text" name="web" tabindex="-1" autocomplete="off"></label></div>
             <div>
                 <label for="cislo">Číslo zakázky *</label>
                 <input id="cislo" name="cislo" placeholder="např. SL-2026-0042" required value="{{ old('cislo') }}">
@@ -32,11 +32,11 @@
             <div>
                 <label for="overeni">Příjmení, e-mail nebo telefon *</label>
                 <input id="overeni" name="overeni" required value="{{ old('overeni') }}"
-                       placeholder="pro ověření – cokoli z dokladu">
+                       placeholder="přesně podle dokladu">
             </div>
             <button class="btn btn--primary" type="submit">Zobrazit stav</button>
             <p class="note">Obojí najdete na dokladu o převzetí, který jste dostali při předání zařízení.
-                Stačí příjmení, e-mail nebo telefonní číslo.</p>
+                Zadejte celé příjmení, celý e-mail nebo celé telefonní číslo.</p>
         </form>
     </div>
 </section>

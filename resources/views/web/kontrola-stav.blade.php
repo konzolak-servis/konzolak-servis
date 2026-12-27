@@ -64,10 +64,10 @@
                             <span class="v">{{ number_format((float) $z->predpokladana_cena, 0, ',', ' ') }} Kč</span>
                         </div>
                     @endif
-                    @if($z->zaruka_mesice && $z->stav === 'vydano')
+                    @if($z->stav === 'vydano')
                         <div class="stav-row">
-                            <span class="k">Záruka</span>
-                            <span class="v">{{ $z->zaruka_mesice }} měs.</span>
+                            <span class="k">Reklamace</span>
+                            <span class="v"><a href="{{ route('web.pravni', 'reklamacni-rad') }}">podle reklamačního řádu</a></span>
                         </div>
                     @endif
                     @if($z->zpusob_vydani === 'odeslani' && $z->odeslano_datum)
@@ -112,7 +112,7 @@
 
     <footer style="padding:1.4rem 0;border-top:1px solid var(--line);text-align:center;color:var(--muted);font-size:.9rem">
         <div class="wrap">
-            {{ $firma->nazev ?? 'Konzolák Zlín' }}
+            {{ \App\Support\Web::provozovatel() }}
             @if($firma->telefon) · <a href="tel:+{{ $tel }}">{{ $firma->telefon }}</a>@endif
             @if($firma->email) · <a href="mailto:{{ $firma->email }}">{{ $firma->email }}</a>@endif
             <br>

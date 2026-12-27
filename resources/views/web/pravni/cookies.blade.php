@@ -5,24 +5,29 @@
 @section('body')
 <section class="section">
     <div class="wrap prose">
-        <p style="color:#b3261e"><strong>Pracovní verze (draft).</strong></p>
-
         <h1>Informace o cookies</h1>
 
-        <p>Tento web používá pouze <strong>technicky nezbytné cookies</strong>, které jsou potřeba
-            pro jeho základní fungování:</p>
+        <p>Tento web používá pouze <strong>technicky nezbytné cookies</strong>:</p>
         <ul>
-            <li>udržení relace při odesílání formulářů,</li>
-            <li>ochrana formulářů proti zneužití (CSRF token).</li>
+            <li><strong>{{ config('session.cookie') }}</strong> – udržení relace při odesílání formulářů,
+                platnost {{ (int) config('session.lifetime') }} minut od poslední aktivity,</li>
+            <li><strong>XSRF-TOKEN</strong> – ochrana formulářů proti zneužití,
+                platnost {{ (int) config('session.lifetime') }} minut od poslední aktivity.</li>
         </ul>
-        <p>Tyto cookies nevyžadují váš souhlas a nelze je vypnout bez omezení funkčnosti webu.
+        <p>Chat s asistentem si dále ukládá do úložiště vašeho prohlížeče:</p>
+        <ul>
+            <li><strong>ks_chat_v1</strong> – rozepsanou konverzaci, aby nezmizela při přechodu na jinou stránku; smaže se
+                zavřením panelu prohlížeče,</li>
+            <li><strong>ks_chat_teaser_do</strong> – informaci, že jste zavřeli pozdrav asistenta nebo otevřeli chat, aby vás
+                24 hodin nerušil.</li>
+        </ul>
+        <p>Tyto údaje nevyžadují váš souhlas. Můžete je kdykoli smazat v nastavení prohlížeče.
             Web <strong>nepoužívá</strong> analytické, marketingové ani cookies třetích stran a
             nesleduje vaše chování napříč weby.</p>
-        <p>Písma webu jsou hostována přímo na našem serveru. Při návštěvě se nenačítají žádné
-            soubory z cizích serverů (např. z Google), takže vaše IP adresa není předávána třetím stranám.
-            Odkazy na Facebook, WhatsApp či Messenger vás přesměrují na tyto služby až po vašem kliknutí.</p>
-        <p>Pokud v budoucnu přidáme např. mapu, vložený obsah ze sociálních sítí nebo měření
-            návštěvnosti, zobrazí se lišta pro udělení souhlasu a tato stránka bude doplněna.</p>
+        <p>Počet návštěv zjišťuje web na vlastním serveru bez cookies; podrobnosti jsou
+            v <a href="{{ route('web.pravni', 'ochrana-osobnich-udaju') }}">zásadách zpracování osobních údajů</a>.</p>
+        <p>Písma webu jsou uložena přímo na jeho serveru. Odkazy na Facebook, WhatsApp či Messenger vás přesměrují
+            na tyto služby až po kliknutí.</p>
     </div>
 </section>
 @endsection

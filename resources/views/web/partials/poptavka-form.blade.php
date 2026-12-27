@@ -14,18 +14,18 @@
 <form class="form" method="POST" action="{{ route('web.poptavka') }}" style="margin-top:1rem">
     @csrf
     <input type="hidden" name="typ" value="{{ $typ }}">
-    <div class="hp"><label>Nevyplňujte<input type="text" name="web" tabindex="-1" autocomplete="off"></label></div>
+    <div class="hp" aria-hidden="true"><label>Nevyplňujte<input type="text" name="web" tabindex="-1" autocomplete="off"></label></div>
     <div>
         <label for="jmeno">Jméno a příjmení *</label>
-        <input id="jmeno" name="jmeno" required value="{{ old('jmeno') }}">
+        <input id="jmeno" name="jmeno" autocomplete="name" required value="{{ old('jmeno') }}">
     </div>
     <div>
         <label for="email">E-mail *</label>
-        <input id="email" type="email" name="email" required value="{{ old('email') }}">
+        <input id="email" type="email" name="email" autocomplete="email" required value="{{ old('email') }}">
     </div>
     <div>
         <label for="telefon">Telefon</label>
-        <input id="telefon" name="telefon" value="{{ old('telefon') }}">
+        <input id="telefon" type="tel" name="telefon" autocomplete="tel" value="{{ old('telefon') }}">
     </div>
     <div>
         <label for="platforma">Zařízení</label>
@@ -45,7 +45,6 @@
         <textarea id="zprava" name="zprava" required>{{ old('zprava') }}</textarea>
     </div>
     <button class="btn btn--primary" type="submit">{{ $typ === 'vykup' ? 'Odeslat nabídku k výkupu' : 'Odeslat nezávaznou poptávku' }}</button>
-    <p class="note">Odesláním berete na vědomí zpracování osobních údajů za účelem vyřízení
-        poptávky. Více v <a href="{{ route('web.pravni', 'ochrana-osobnich-udaju') }}">zásadách ochrany osobních údajů</a>.
+    <p class="note">Údaje použiji jen k vyřízení poptávky. Více v <a href="{{ route('web.pravni', 'ochrana-osobnich-udaju') }}">zásadách ochrany osobních údajů</a>.
         Pokud se vám neozvu, zkontrolujte prosím i složku Nevyžádaná pošta (SPAM).</p>
 </form>

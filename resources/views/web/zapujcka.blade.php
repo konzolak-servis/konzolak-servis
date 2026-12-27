@@ -82,7 +82,9 @@
                 <li>Závadu hned hlaste – nezaviněnou závadu řeším náhradou nebo vrácením části ceny.</li>
                 <li>Za prodlení s vrácením se účtuje denní sazba, poškození nebo chybějící příslušenství jde z kauce.</li>
             </ul>
-            <p class="cenik-pozn">Kompletní pravidla jsou součástí předávacího protokolu, který dostanete při převzetí.</p>
+            <p class="cenik-pozn">Kompletní pravidla jsou součástí předávacího protokolu, na požádání je pošlu předem.
+                Z občanského průkazu opíšu jen údaje potřebné do protokolu, kopii nedělám. Více
+                v <a href="{{ route('web.pravni', 'ochrana-osobnich-udaju') }}">zásadách ochrany osobních údajů</a>.</p>
         </div>
     </div>
 </section>
