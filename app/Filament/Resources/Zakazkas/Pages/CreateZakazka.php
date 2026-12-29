@@ -10,6 +10,11 @@ class CreateZakazka extends CreateRecord
 {
     protected static string $resource = ZakazkaResource::class;
 
+    protected function beforeCreate(): void
+    {
+        ZakazkaForm::overZarizeni($this->form->getRawState());
+    }
+
     /** Doklad o převzetí se po vytvoření NEposílá automaticky – odešle se ručně tlačítkem „Odeslat servisní list". */
     protected function afterCreate(): void
     {

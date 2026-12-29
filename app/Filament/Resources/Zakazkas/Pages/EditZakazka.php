@@ -41,6 +41,8 @@ class EditZakazka extends EditRecord
 
     protected function beforeSave(): void
     {
+        ZakazkaForm::overZarizeni($this->form->getRawState(), $this->record->fresh());
+
         $this->stavPredUlozenim = $this->record->getOriginal('stav');
     }
 

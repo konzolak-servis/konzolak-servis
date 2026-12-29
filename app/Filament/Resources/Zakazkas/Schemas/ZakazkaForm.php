@@ -29,6 +29,7 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Validation\ValidationException;
 
 class ZakazkaForm
 {
@@ -192,6 +193,45 @@ class ZakazkaForm
         }
 
         return $data;
+    }
+
+    /**
+     * Kontrola výběru zařízení před uložením: stejné zařízení nesmí být vybrané dvakrát
+     * a ze zakázky s více zařízeními nesmí zmizet zařízení, které v ní má položky.
+     */
+    public static function overZarizeni(array $stav, ?Zakazka $z = null): void
+    {
+        $vybrana = [];
+        foreach (range(1, self::MAX_ZARIZENI) as $n) {
+            $pole = $n === 1 ? 'zarizeni_id' : 'zarizeni_'.$n;
+            $id = (int) ($stav[$pole] ?? 0);
+            if (! $id) {
+                continue;
+            }
+            if (isset($vybrana[$id])) {
+                self::chybaZarizeni($pole, 'Stejné zařízení je vybrané jako Zařízení '.$vybrana[$id].' i Zařízení '.$n.'. Vyber v jednom z nich jiné, nebo ho vymaž.');
+            }
+            $vybrana[$id] = $n;
+        }
+
+        if (! $z?->maVicZarizeni()) {
+            return;
+        }
+
+        $chybi = $z->polozky()->whereNotNull('zarizeni_id')->pluck('zarizeni_id')->unique()
+            ->intersect($z->vsechnaZarizeni()->pluck('id'))
+            ->diff(array_keys($vybrana));
+        if ($chybi->isNotEmpty()) {
+            $nazvy = Zarizeni::whereKey($chybi)->pluck('oznaceni')->implode(', ');
+            self::chybaZarizeni('zarizeni_id', 'Ze zakázky by zmizelo zařízení, které v ní má položky: '.$nazvy.'. Vrať ho do výběru, nebo jeho položky nejdřív přiřaď jinam.');
+        }
+    }
+
+    private static function chybaZarizeni(string $pole, string $zprava): never
+    {
+        Notification::make()->danger()->persistent()->title('Zakázka se neuložila')->body($zprava)->send();
+
+        throw ValidationException::withMessages(['data.'.$pole => $zprava]);
     }
 
     /** Uloží zarizeni_2..5 z formuláře do pivotu (v pořadí záložek). */
