@@ -48,7 +48,7 @@ class TiskController extends Controller
         $firma = Firma::get();
         $doplatek = $zakazka->doplatek();
 
-        return Tisk::pdf('pdf.servisni-protokol', [
+        return Tisk::pdfNaStranku('pdf.servisni-protokol', [
             'firma' => $firma,
             'z' => $zakazka,
             'jeProtokol' => true,

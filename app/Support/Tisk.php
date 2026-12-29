@@ -32,6 +32,40 @@ class Tisk
 
     public static function pdf(string $view, array $data, string $filename, string $format = 'a4'): Response
     {
+        return self::odpoved(self::vykresli($view, $data, $filename, $format), $filename);
+    }
+
+    /**
+     * Jako pdf(), ale když se A4 doklad nevejde na jednu stránku, zkusí úspornější vzhled (`$uspora` 1, pak 2).
+     * Když nestačí ani ten, zůstane běžný vzhled na více stránkách.
+     */
+    public static function pdfNaStranku(string $view, array $data, string $filename): Response
+    {
+        $bezny = self::vykresli($view, $data, $filename);
+        if ($bezny->page <= 1) {
+            return self::odpoved($bezny, $filename);
+        }
+
+        foreach ([1, 2] as $uspora) {
+            $uspornejsi = self::vykresli($view, ['uspora' => $uspora] + $data, $filename);
+            if ($uspornejsi->page <= 1) {
+                return self::odpoved($uspornejsi, $filename);
+            }
+        }
+
+        return self::odpoved($bezny, $filename);
+    }
+
+    private static function odpoved(Mpdf $mpdf, string $filename): Response
+    {
+        return response($mpdf->Output($filename.'.pdf', 'S'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'.pdf"',
+        ]);
+    }
+
+    private static function vykresli(string $view, array $data, string $filename, string $format = 'a4'): Mpdf
+    {
         $tmp = storage_path('app/mpdf');
         if (! is_dir($tmp)) {
             @mkdir($tmp, 0775, true);
@@ -64,10 +98,7 @@ class Tisk
         // Patičku (podpisy + meta) si nastavuje každá A4 šablona přes <htmlpagefooter>.
         $mpdf->WriteHTML(view($view, $data)->render());
 
-        return response($mpdf->Output($filename.'.pdf', 'S'), 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$filename.'.pdf"',
-        ]);
+        return $mpdf;
     }
 
     /**

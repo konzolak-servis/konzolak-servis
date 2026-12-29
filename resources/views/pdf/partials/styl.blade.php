@@ -73,6 +73,29 @@
     .razitko-podpis { position: absolute; width: 22mm; left: 9mm; top: 8mm; }
     .paticka .meta { border-top: .5px solid #e5e7eb; padding-top: 1.5mm; font-size: 6.5pt; color: #9ca3af; text-align: center; }
 
+    @if (! empty($uspora))
+        /* ---- Úsporný vzhled, aby se doklad vešel na jednu stránku (Tisk::pdfNaStranku) ---- */
+        @page :first { margin-bottom: {{ $uspora > 1 ? 32 : 38 }}mm; }
+        body { font-size: {{ $uspora > 1 ? 8 : 8.8 }}pt; line-height: {{ $uspora > 1 ? 1.2 : 1.28 }}; }
+        .band td { padding-top: 3mm; padding-bottom: 3mm; }
+        .band .band-firma { padding-bottom: 3mm; }
+        .wrap { padding-top: 3mm; }
+        .val { font-size: 9pt; }
+        .val strong { font-size: 10pt; }
+        .sekce { margin: {{ $uspora > 1 ? '2mm 0 .8mm' : '3mm 0 1mm' }}; padding-bottom: .6mm; }
+        .box { padding: {{ $uspora > 1 ? '1mm 2.5mm' : '1.6mm 2.5mm' }}; }
+        table.items { margin: 1mm 0 1.5mm; }
+        table.items th, table.items td { padding-top: {{ $uspora > 1 ? .7 : 1.2 }}mm; padding-bottom: {{ $uspora > 1 ? .7 : 1.2 }}mm; }
+        .totalbar td { padding: 1.5mm 2.5mm; }
+        .pravni { font-size: {{ $uspora > 1 ? 6.2 : 6.6 }}pt; margin-top: 2.5mm; line-height: 1.25; }
+        .upozorneni { padding: 2mm 3mm; margin-top: 2.5mm; }
+        .podpisy { margin-bottom: 1.5mm; }
+        .podpisy td { padding-top: 2mm; }
+        .podpisy td.podpis-zakaznik { padding-top: 14mm; }
+        .razitko-wrap, .razitko-otisk { width: {{ $uspora > 1 ? 24 : 29 }}mm; height: {{ $uspora > 1 ? 24 : 29 }}mm; }
+        .razitko-podpis { width: {{ $uspora > 1 ? 14 : 17 }}mm; left: {{ $uspora > 1 ? 5.7 : 6.9 }}mm; top: {{ $uspora > 1 ? 5 : 6 }}mm; }
+    @endif
+
     @isset($cb)
         @if ($cb)
             /* ---- Černobílá varianta (tisk) – bez plných barevných ploch, šetří toner ---- */

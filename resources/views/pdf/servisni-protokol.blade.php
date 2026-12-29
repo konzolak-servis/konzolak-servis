@@ -64,7 +64,7 @@
         <td class="tlabel" style="vertical-align:bottom">
             @if (! empty($qrPlatba))
                 <table><tr>
-                    <td style="width:32mm"><img src="{{ $qrPlatba }}" style="width:30mm;height:30mm"></td>
+                    <td style="width:32mm"><img src="{{ $qrPlatba }}" style="width:{{ empty($uspora) ? 30 : 23 }}mm;height:{{ empty($uspora) ? 30 : 23 }}mm"></td>
                     <td style="vertical-align:middle;font-size:7.5pt;color:#374151">
                         <strong>QR Platba</strong> – naskenujte<br>v bankovní aplikaci.
                     </td>
